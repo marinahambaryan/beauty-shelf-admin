@@ -5,8 +5,9 @@ import { approveSubmission, linkSubmission, rejectSubmission } from "@/actions/r
 import { ActionForm, SubmitButton } from "@/components/form";
 import { ImageChoice } from "@/components/image-choice";
 import { BrandField, Category, LongText, ShadeOrSize, Text } from "@/components/fields";
+import { ProductImage } from "@/components/product-image";
 import { OnGlass } from "@/components/shelf";
-import { categoryLabel, formatDate } from "@/lib/format";
+import { catalogImageUrl, categoryLabel, formatDate } from "@/lib/format";
 import { rpc } from "@/lib/rpc";
 import { createClient } from "@/lib/supabase/server";
 import type { Brand, SimilarProduct, Submission } from "@/lib/types";
@@ -26,6 +27,7 @@ function Similar({ submissionId, product }: { submissionId: string; product: Sim
   const only = product.variants.length === 1 ? product.variants[0] : null;
   return (
     <li>
+      <span className="thumb"><ProductImage src={catalogImageUrl(product.image_url)} alt="" /></span>
       <div>
         <Link href={`/products/${product.id}`}>{product.name}</Link>
         <small>{product.brand_name}, {categoryLabel(product.category)}</small>
@@ -41,7 +43,7 @@ function Similar({ submissionId, product }: { submissionId: string; product: Sim
             ))}
           </select>
         )}
-        <SubmitButton variant="quiet">Link to this</SubmitButton>
+        <SubmitButton variant="secondary">Link to this</SubmitButton>
       </ActionForm>
     </li>
   );
@@ -68,7 +70,7 @@ export default async function ReviewProduct({ params }: PageProps<"/review/[id]"
       <p className="back"><Link href="/">Review</Link></p>
       <div className="review">
         <section className="sent">
-          <OnGlass src={photo} alt={`Photo of ${s.name}, sent by the person`} note={s.note} />
+          <OnGlass src={photo} alt={`Photo of ${s.name}, sent by the person`} note={s.note} own name={s.name} />
           <dl>
             <dt>From</dt>
             <dd><Link href={`/users/${s.submitter_id}`}>{s.submitted_by}</Link></dd>
@@ -137,7 +139,7 @@ export default async function ReviewProduct({ params }: PageProps<"/review/[id]"
                 <ActionForm action={rejectSubmission.bind(null, s.id)} className="stack">
                   <LongText label="Reason" name="reason" maxLength={500}
                     hint="Optional. Write it for the person who sent this." />
-                  <SubmitButton variant="danger">Reject</SubmitButton>
+                  <SubmitButton variant="secondary">Reject</SubmitButton>
                 </ActionForm>
               </div>
             </>

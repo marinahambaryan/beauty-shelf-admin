@@ -4,6 +4,9 @@ import { useActionState, useEffect, useRef, useState, type ReactNode } from "rea
 import { useFormStatus } from "react-dom";
 import { idle, type ActionState } from "@/actions/state";
 
+/** The app's Button variants (components/ui.tsx), plus a red text button that opens a confirmation. */
+export type ButtonVariant = "primary" | "secondary" | "plain" | "danger" | "danger-text";
+
 type FormAction = (state: ActionState, form: FormData) => Promise<ActionState>;
 
 export function ActionForm({
@@ -43,7 +46,7 @@ export function SubmitButton({
   variant = "primary",
 }: {
   children: ReactNode;
-  variant?: "primary" | "quiet" | "danger";
+  variant?: ButtonVariant;
 }) {
   const { pending } = useFormStatus();
   return (
@@ -57,11 +60,11 @@ export function SubmitButton({
 export function ActionButton({
   action,
   children,
-  variant = "quiet",
+  variant = "secondary",
 }: {
   action: () => Promise<ActionState>;
   children: ReactNode;
-  variant?: "primary" | "quiet" | "danger";
+  variant?: ButtonVariant;
 }) {
   const [state, formAction] = useActionState(() => action(), idle);
   return (
@@ -97,7 +100,7 @@ export function ConfirmButton({
 
   return (
     <>
-      <button type="button" className="button button-danger" onClick={() => dialog.current?.showModal()}>
+      <button type="button" className="button button-danger-text" onClick={() => dialog.current?.showModal()}>
         {label}
       </button>
       <dialog ref={dialog} className="confirm">
@@ -120,7 +123,7 @@ export function ConfirmButton({
             {armed ? <SubmitButton variant="danger">{label}</SubmitButton> : (
               <button type="button" className="button button-danger" disabled>{label}</button>
             )}
-            <button type="button" className="button button-quiet" onClick={() => dialog.current?.close()}>
+            <button type="button" className="button button-plain" onClick={() => dialog.current?.close()}>
               Cancel
             </button>
           </div>

@@ -18,6 +18,7 @@ export type SubmissionRow = {
   created_at: string;
   product_id: string | null;
   submitted_by: string;
+  /** Set when the product was added from a shop link. */
   source_url: string | null;
   page_image_urls: string[] | null;
   barcode: string | null;
@@ -110,4 +111,14 @@ export type Activity = {
   summary: string;
   created_at: string;
   actor: string | null;
+};
+
+/** A public review, as admin_list_reviews returns it: the review, never who wrote it. */
+export type Review = {
+  id: string;
+  product_id: string;
+  product_name: string;
+  rating: number;
+  body: string;
+  updated_at: string;
 };

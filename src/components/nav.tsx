@@ -8,13 +8,14 @@ const LINKS = [
   { href: "/products", label: "Products" },
   { href: "/brands", label: "Brands" },
   { href: "/users", label: "People" },
+  { href: "/reviews", label: "Reviews" },
   { href: "/activity", label: "Activity" },
 ];
 
 export function Nav({ pending }: { pending: number }) {
   const path = usePathname();
   const isCurrent = (href: string) =>
-    href === "/" ? path === "/" || path.startsWith("/review") : path.startsWith(href);
+    href === "/" ? path === "/" || path.startsWith("/review/") : path.startsWith(href);
 
   return (
     <nav aria-label="Main">

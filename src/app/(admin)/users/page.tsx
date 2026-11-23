@@ -28,7 +28,7 @@ export default async function People({ searchParams }: PageProps<"/users">) {
       {params.done === "deleted" && <p className="message" role="status">Account deleted</p>}
       <form className="filters" role="search">
         <input type="search" name="q" defaultValue={q} placeholder="Search by email" aria-label="Search by email" />
-        <button type="submit" className="button button-quiet">Search</button>
+        <button type="submit" className="button button-secondary">Search</button>
       </form>
 
       {rows.length > 0 ? (

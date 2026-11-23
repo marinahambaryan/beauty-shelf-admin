@@ -65,9 +65,9 @@ export default async function Review({ searchParams }: PageProps<"/">) {
             {rows.map((s) => (
               <li key={s.id}>
                 <Link href={`/review/${s.id}`}>
-                  <OnGlass src={s.image_path ? photos.get(s.image_path) : null} alt="" note={s.note} />
+                  <OnGlass src={s.image_path ? photos.get(s.image_path) : null} alt="" note={s.note} own name={s.name} />
                   <strong>{s.name}</strong>
-                  <span>{s.brand_name}{s.variant_label ? `, ${s.variant_label}` : ""}</span>
+                  <span>{s.brand_name}{s.variant_label ? `, ${s.variant_label}` : ""}{s.source_url ? ", from a link" : ""}</span>
                   <small>{s.submitted_by}, {formatDate(s.created_at)}</small>
                 </Link>
               </li>

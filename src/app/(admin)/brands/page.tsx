@@ -16,7 +16,7 @@ export default async function Brands() {
       <PageTitle>Brands</PageTitle>
       <ActionForm action={saveBrand.bind(null, null)} className="inline-form narrow" resetOnSave>
         <Text label="New brand" name="name" required maxLength={120} />
-        <SubmitButton variant="quiet">Add brand</SubmitButton>
+        <SubmitButton variant="secondary">Add brand</SubmitButton>
       </ActionForm>
 
       {brands.length > 0 ? (
@@ -36,7 +36,7 @@ export default async function Brands() {
                 </summary>
                 <ActionForm action={saveBrand.bind(null, b.id)} className="inline-form">
                   <Text label="Name" name="name" defaultValue={b.name} required maxLength={120} />
-                  <SubmitButton variant="quiet">Save changes</SubmitButton>
+                  <SubmitButton variant="secondary">Save changes</SubmitButton>
                 </ActionForm>
                 {b.product_count === 0 && (
                   <ConfirmButton label="Delete" title={`Delete ${b.name}?`}

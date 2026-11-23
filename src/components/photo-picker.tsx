@@ -48,7 +48,7 @@ export function PhotoPicker({
           <span>Photos from a shop or brand page</span>
           <input type="url" name="photosFrom" defaultValue={page?.url} placeholder="https://" required />
         </label>
-        <button type="submit" className="button button-quiet">Find photos</button>
+        <button type="submit" className="button button-secondary">Find photos</button>
       </form>
 
       <ActionForm action={choosePhoto.bind(null, productId, name)} className="image-choice">

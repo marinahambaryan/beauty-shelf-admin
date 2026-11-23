@@ -48,9 +48,9 @@ export default async function Products({ searchParams }: PageProps<"/products">)
         <select name="status" defaultValue={status ?? "all"} aria-label="Status">
           <option value="active">Active</option>
           <option value="archived">Archived</option>
-          <option value="all">Active and archived</option>
+          <option value="all">All statuses</option>
         </select>
-        <button type="submit" className="button button-quiet">Search</button>
+        <button type="submit" className="button button-secondary">Search</button>
       </form>
 
       {rows.length > 0 ? (

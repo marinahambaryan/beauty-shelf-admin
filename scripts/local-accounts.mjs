@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Used by dev-local.sh, on the local stack only. Creates or reuses a local admin account and
-// a demo person who has sent two products for review. Prints the admin's user id.
+// (with SAMPLE_REVIEWS=1) a demo person who has sent two products for review. Prints the
+// admin's user id. Without SAMPLE_REVIEWS the review queue starts empty.
 const [url, anon] = process.argv.slice(2);
 if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(url ?? '') || !anon) {
   console.error('Usage: local-accounts.mjs <local API URL> <anon key>');
@@ -36,6 +37,11 @@ async function rpc(token, fn, body) {
 }
 
 const admin = await account('admin@beautyshelf.local', 'ShelfAdmin2026');
+if (process.env.SAMPLE_REVIEWS !== '1') {
+  console.log(admin.user.id);
+  process.exit(0);
+}
+
 const sender = await account('sender@beautyshelf.local', 'ShelfSender2026');
 const token = sender.access_token;
 

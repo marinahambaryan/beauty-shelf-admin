@@ -29,7 +29,7 @@ function VariantRow({ productId, variant, canDelete }: { productId: string; vari
         <ShadeOrSize defaultValue={variant.size_label ? "size" : "shade"} />
         <Text label="Barcode" name="barcode" defaultValue={variant.barcode ?? ""} inputMode="numeric" />
         <div className="actions">
-          <SubmitButton variant="quiet">Save changes</SubmitButton>
+          <SubmitButton variant="secondary">Save changes</SubmitButton>
         </div>
       </ActionForm>
       {canDelete && (
@@ -80,7 +80,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
           {product.image_credit && <p className="aside">{product.image_credit}</p>}
           <PhotoPicker key={product.image_url} productId={id} name={product.name} obf={obf} page={page} open={Boolean(page) || product.image_needs_review || !product.image_url} />
           {product.image_url && (
-            <ActionButton action={clearProductImage.bind(null, id)}>Remove image</ActionButton>
+            <ActionButton action={clearProductImage.bind(null, id)} variant="plain">Remove image</ActionButton>
           )}
           <div className="block">
             {archived ? (
@@ -93,6 +93,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
                 action={setProductStatus.bind(null, id, "archived")}
               />
             )}
+            {!archived && <p className="aside">It stops appearing in search. Anyone who has it keeps it.</p>}
           </div>
         </section>
 
@@ -120,7 +121,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
                 <Text label="Add a shade or size" name="label" required maxLength={120} />
                 <ShadeOrSize />
                 <Text label="Barcode" name="barcode" inputMode="numeric" hint="Optional. 8 to 14 digits." />
-                <SubmitButton variant="quiet">Add</SubmitButton>
+                <SubmitButton variant="secondary">Add</SubmitButton>
               </ActionForm>
             )}
           </div>

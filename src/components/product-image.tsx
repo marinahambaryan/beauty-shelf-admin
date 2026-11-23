@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 
-/** The neutral stand-in the app uses until a product has a photo. */
+/** The neutral drawing the app shows until a product has a photo: an ink cap on a stone body. */
 function Bottle() {
   return (
     <svg className="bottle" viewBox="0 0 60 120" aria-hidden="true">
-      <rect x="20" y="0" width="20" height="26" rx="3" />
-      <rect x="6" y="30" width="48" height="90" rx="9" />
+      <rect className="cap" x="21" y="0" width="18" height="24" rx="3" />
+      <rect className="body" x="6" y="25" width="48" height="95" rx="9" />
     </svg>
   );
 }

@@ -49,7 +49,7 @@ NEXT_PUBLIC_SUPABASE_URL=$API_URL
 NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY
 ENV
 
-step "Adding the local admin and products to review"
+step "Adding the local admin (SAMPLE_REVIEWS=1 also adds two products to review)"
 ADMIN_ID=$(node scripts/local-accounts.mjs "$API_URL" "$ANON_KEY")
 docker exec supabase_db_beauty-shelf psql -q -U postgres -d postgres \
   -c "insert into public.admins (user_id) values ('$ADMIN_ID') on conflict do nothing"
