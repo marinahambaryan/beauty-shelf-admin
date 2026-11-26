@@ -7,9 +7,9 @@ import { removeBackground } from "@/lib/segment";
  * Catalogue photos stand on the app's glass shelf, so they need a transparent background and
  * the product's base at the bottom edge. In order of preference:
  *  1. a photo that is already transparent (a prepared packshot) is kept as it is;
- *  2. a packshot on one plain colour: flood in from the edges over pixels close to it (exact);
- *  3. anything else, like someone's photo on a bathroom counter: a segmentation model finds
- *     the product (lib/segment.ts).
+ *  2. otherwise a segmentation model finds the product (lib/segment.ts), on a plain background
+ *     or someone's bathroom counter alike, and leaves shadows behind;
+ *  3. if the model can't run, a packshot on one plain colour is flooded in from the edges.
  * Then it's trimmed to the product, with a little air at the sides and top and none below, so
  * it stands on the glass, and saved as a transparent WebP at most 900 px tall (D16).
  */
@@ -72,8 +72,10 @@ export async function prepareCatalogImage(input: ArrayBuffer | Buffer, adjust?: 
   const edges = edgeIndexes(width, height);
   let method: Prepared["method"] = "none";
   if (edges.filter((i) => px[i * 4 + 3] < 16).length / edges.length > 0.5) method = "clear";
-  else if (removePlainBackground(px, width, height, edges)) method = "plain";
+  // The model first, even on a plain background: flooding the background colour also takes a
+  // white lid on white and keeps grey shadows. Flooding is the fallback when it can't run.
   else if (await removeBackground(px, width, height)) method = "model";
+  else if (removePlainBackground(px, width, height, edges)) method = "plain";
   const cutOut = method !== "none";
 
   let image = sharp(Buffer.from(px.buffer, px.byteOffset, px.byteLength), { raw: { width, height, channels: 4 } });

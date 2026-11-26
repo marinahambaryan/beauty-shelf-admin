@@ -108,6 +108,52 @@ export async function removeBackground(px: Uint8ClampedArray, width: number, hei
     .extractChannel(0)
     .raw()
     .toBuffer();
+  firm(alpha, width, height);
   for (let i = 0; i < width * height; i++) px[i * 4 + 3] = Math.min(px[i * 4 + 3], alpha[i]);
   return true;
+}
+
+/** Below this the model is guessing at background; from FULL up it's sure it's the product. */
+const FAINT = 0.12 * 255;
+const FULL = 0.5 * 255;
+
+/**
+ * Makes the model's mask decisive, in place. It's unsure where a product is the same colour as
+ * the background (a white lid on white), which left parts of it see-through; and where its
+ * surface is bright, it sometimes leaves holes. So: the middle of its range becomes solid, faint
+ * values go, and anything see-through that is enclosed by the product (not connected to the
+ * photo's edge) is filled.
+ */
+function firm(alpha: Buffer, width: number, height: number) {
+  for (let i = 0; i < alpha.length; i++) {
+    alpha[i] = Math.round(Math.min(1, Math.max(0, (alpha[i] - FAINT) / (FULL - FAINT))) * 255);
+  }
+  // Flood the see-through area in from the edges; whatever it doesn't reach is a hole.
+  const outside = new Uint8Array(width * height);
+  const queue = new Int32Array(width * height);
+  let head = 0;
+  let tail = 0;
+  const visit = (i: number) => {
+    if (!outside[i] && alpha[i] < 128) {
+      outside[i] = 1;
+      queue[tail++] = i;
+    }
+  };
+  for (let x = 0; x < width; x++) {
+    visit(x);
+    visit((height - 1) * width + x);
+  }
+  for (let y = 0; y < height; y++) {
+    visit(y * width);
+    visit(y * width + width - 1);
+  }
+  while (head < tail) {
+    const i = queue[head++];
+    const x = i % width;
+    if (x > 0) visit(i - 1);
+    if (x < width - 1) visit(i + 1);
+    if (i >= width) visit(i - width);
+    if (i + width < width * height) visit(i + width);
+  }
+  for (let i = 0; i < alpha.length; i++) if (alpha[i] < 128 && !outside[i]) alpha[i] = 255;
 }
