@@ -1,8 +1,16 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { approveSubmission, findPhotosOnPage, linkSubmission, rejectSubmission, type PhotoSource } from "@/actions/review";
+import {
+  approveSubmission,
+  findPhotosOnPage,
+  linkSubmission,
+  rejectSubmission,
+  searchTheWeb,
+  type PhotoSource,
+  type WebFinds,
+} from "@/actions/review";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { BrandField, LongText, Text } from "@/components/fields";
 import { PhotoStudio, type Neighbour, type StudioPhoto } from "@/components/photo-studio";
@@ -113,9 +121,8 @@ export function ReviewDecision(p: ReviewDecisionProps) {
   );
 }
 
-type PhotoChoice = "theirs" | "upload" | "none" | "keep" | "link" | `page:${number}`;
+type PhotoChoice = "theirs" | "upload" | "none" | "keep" | "link" | "web" | `page:${number}`;
 
-/** The photo chips, an upload field, and what stands on the shelf for the choice. */
 /** The shop links this review will add: the page they came from, then any added here. */
 function useShopLinks(p: ReviewDecisionProps) {
   return useState<Link[]>(
@@ -124,14 +131,19 @@ function useShopLinks(p: ReviewDecisionProps) {
 }
 type ShopLinksState = ReturnType<typeof useShopLinks>;
 
+/** The photo chips, an upload field, and what stands on the shelf for the choice. */
 function usePhotoChoice(p: ReviewDecisionProps, initial: PhotoChoice, shop: ShopLinksState) {
   const [choice, setChoice] = useState<PhotoChoice>(initial);
   const [file, setFile] = useState<File>();
   const [linkPhoto, setLinkPhoto] = useState<string>();
+  const [webPhoto, setWebPhoto] = useState<string>();
+  // A page to open in "From a link", from a web search result.
+  const [linkSeed, setLinkSeed] = useState<{ page: string; at: number }>();
   const fileRef = useRef<HTMLInputElement>(null);
   const studio = (existing?: string | null): StudioPhoto => {
     if (choice === "theirs") return { kind: "source", source: { kind: "theirs", submissionId: p.id } };
     if (choice === "link") return linkPhoto ? { kind: "source", source: { kind: "link", address: linkPhoto } } : { kind: "none" };
+    if (choice === "web") return webPhoto ? { kind: "source", source: { kind: "link", address: webPhoto } } : { kind: "none" };
     if (choice.startsWith("page:")) {
       const source: PhotoSource = { kind: "page", submissionId: p.id, index: Number(choice.slice(5)) };
       return { kind: "source", source };
@@ -173,16 +185,47 @@ function usePhotoChoice(p: ReviewDecisionProps, initial: PhotoChoice, shop: Shop
     />
   );
   const linkChip = <RadioChip value="link" choice={choice} onPick={setChoice}>From a link</RadioChip>;
-  const linkPicker = choice === "link" ? <LinkPhotos picked={linkPhoto} onPick={setLinkPhoto} shop={shop} /> : null;
-  return { choice, setChoice, studio, uploadChip, fileInput, linkChip, linkPicker };
+  const linkPicker =
+    choice === "link" ? <LinkPhotos key={linkSeed?.at} picked={linkPhoto} onPick={setLinkPhoto} shop={shop} seed={linkSeed} /> : null;
+  // A photo picked from the web search goes in like a photo from a link.
+  const webChip =
+    choice === "web" && webPhoto ? (
+      <>
+        <span className="chip chip-on">Photo from the web</span>
+        <input type="hidden" name="photo" value="link" />
+        <input type="hidden" name="link_photo" value={webPhoto} />
+      </>
+    ) : null;
+  const web = {
+    picked: choice === "web" ? webPhoto : undefined,
+    pick: (src: string) => {
+      setWebPhoto(src);
+      setChoice("web");
+    },
+    openPage: (page: string) => {
+      setLinkSeed({ page, at: Date.now() });
+      setChoice("link");
+    },
+  };
+  return { choice, setChoice, studio, uploadChip, fileInput, linkChip, linkPicker, webChip, web };
 }
 
 /**
  * A photo from any shop or brand page: paste the link, pick one of the photos found on it. The
  * page can go to Where to buy too.
  */
-function LinkPhotos({ picked, onPick, shop }: { picked?: string; onPick: (src: string) => void; shop: ShopLinksState }) {
-  const [page, setPage] = useState("");
+function LinkPhotos({
+  picked,
+  onPick,
+  shop,
+  seed,
+}: {
+  picked?: string;
+  onPick: (src: string) => void;
+  shop: ShopLinksState;
+  seed?: { page: string; at: number };
+}) {
+  const [page, setPage] = useState(seed?.page ?? "");
   const [found, setFound] = useState<{ page: string; photos: string[]; error: string | null }>();
   const [finding, startFinding] = useTransition();
   const [links, setLinks] = shop;
@@ -193,9 +236,9 @@ function LinkPhotos({ picked, onPick, shop }: { picked?: string; onPick: (src: s
       on ? (all.some((l) => l.url === url) ? all : [...all, { url, shop: shopFromLink(url) }]) : all.filter((l) => l.url !== url),
     );
 
-  const find = () =>
+  const find = (from = page) =>
     startFinding(async () => {
-      const address = page.trim();
+      const address = from.trim();
       if (!address) return;
       const result = await findPhotosOnPage(address);
       const full = /^https?:\/\//i.test(address) ? address : `https://${address}`;
@@ -205,6 +248,13 @@ function LinkPhotos({ picked, onPick, shop }: { picked?: string; onPick: (src: s
         if (isShopLink(full)) setListed(full, true);
       }
     });
+
+  // "Photos from this page" in the web search: open that page here and look straight away.
+  // (The component is keyed by the request, so this runs once for each.)
+  useEffect(() => {
+    if (seed) find(seed.page);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per request
+  }, []);
 
   return (
     <div className="link-photos">
@@ -224,7 +274,7 @@ function LinkPhotos({ picked, onPick, shop }: { picked?: string; onPick: (src: s
             }}
           />
         </label>
-        <button type="button" className="button button-secondary" onClick={find} disabled={finding}>
+        <button type="button" className="button button-secondary" onClick={() => find()} disabled={finding}>
           {finding ? "Finding…" : "Find photos"}
         </button>
       </div>
@@ -290,6 +340,7 @@ function NewForm({ p }: { p: ReviewDecisionProps }) {
       </PhotoStudio>
 
       <div className="decision-form decision-steps">
+        <WebSearch p={p} photo={photo} shop={shop} />
         <fieldset className="step">
           <legend>Photo</legend>
           <div className="chips" role="radiogroup" aria-label="Catalogue photo">
@@ -299,6 +350,7 @@ function NewForm({ p }: { p: ReviewDecisionProps }) {
                 Shop photo
               </RadioChip>
             )}
+            {photo.webChip}
             {photo.linkChip}
             {photo.uploadChip}
             <RadioChip value="none" choice={choice} onPick={setChoice}>No photo yet</RadioChip>
@@ -397,6 +449,7 @@ function LinkForm({ p, match }: { p: ReviewDecisionProps; match: Match }) {
           <small>Their library entry becomes this catalogue product.</small>
         </fieldset>
 
+        <WebSearch p={p} photo={photo} shop={shop} />
         <fieldset className="step">
           <legend>Photo for the catalogue product</legend>
           <div className="chips" role="radiogroup" aria-label="Catalogue photo">
@@ -406,6 +459,7 @@ function LinkForm({ p, match }: { p: ReviewDecisionProps; match: Match }) {
                 {match.image ? "Use their photo instead" : "Use their photo"}
               </RadioChip>
             )}
+            {photo.webChip}
             {photo.linkChip}
             {photo.uploadChip}
             {!match.image && <RadioChip value="none" choice={choice} onPick={setChoice}>Leave without a photo</RadioChip>}
@@ -430,6 +484,115 @@ function LinkForm({ p, match }: { p: ReviewDecisionProps; match: Match }) {
         </div>
       </div>
     </ActionForm>
+  );
+}
+
+/**
+ * Looks the product up on the web (Brave Search): shops selling it, to add to Where to buy or
+ * to take photos from, and product photos, to stand on the shelf. Only when asked, to save
+ * searches; results for a query are kept on the server.
+ */
+function WebSearch({
+  p,
+  photo,
+  shop,
+}: {
+  p: ReviewDecisionProps;
+  photo: ReturnType<typeof usePhotoChoice>;
+  shop: ShopLinksState;
+}) {
+  const [finds, setFinds] = useState<WebFinds>();
+  const [query, setQuery] = useState("");
+  const [searching, startSearching] = useTransition();
+  const [links, setLinks] = shop;
+
+  const search = (q?: string) =>
+    startSearching(async () => {
+      const result = await searchTheWeb(p.id, q);
+      setFinds(result);
+      setQuery(result.query);
+    });
+  const listed = (url: string) => links.some((l) => l.url === url);
+  const toggle = (url: string) =>
+    setLinks((all) => (listed(url) ? all.filter((l) => l.url !== url) : [...all, { url, shop: shopFromLink(url) }]));
+
+  return (
+    <fieldset className="step web-search">
+      <legend>Find on the web</legend>
+      {!finds ? (
+        <div className="actions">
+          <button type="button" className="button button-secondary" onClick={() => search()} disabled={searching}>
+            {searching ? "Searching…" : "Search for this product"}
+          </button>
+          <small>Shops selling it and photos of it.</small>
+        </div>
+      ) : (
+        <>
+          <div className="inline-form">
+            <label className="field">
+              <span>Search for</span>
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    search(query);
+                  }
+                }}
+              />
+            </label>
+            <button type="button" className="button button-secondary" onClick={() => search(query)} disabled={searching}>
+              {searching ? "Searching…" : "Search again"}
+            </button>
+          </div>
+          {finds.error && <small className="message-error-text">{finds.error}</small>}
+
+          {finds.photos.length > 0 && (
+            <div className="web-photos" role="group" aria-label="Photos found on the web">
+              {finds.photos.map((ph, i) => (
+                <button
+                  key={ph.full}
+                  type="button"
+                  className="web-photo"
+                  aria-pressed={photo.web.picked === ph.full}
+                  onClick={() => photo.web.pick(ph.full)}
+                  title={ph.host}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- search thumbnails */}
+                  <img src={ph.thumb} alt={`Photo ${i + 1} from ${ph.host}`} referrerPolicy="no-referrer" loading="lazy" />
+                </button>
+              ))}
+            </div>
+          )}
+          {finds.photos.length > 0 && <small>Pick a photo to see it on the shelf.</small>}
+
+          {finds.shops.length > 0 && (
+            <ul className="rows web-shops">
+              {finds.shops.map((r) => (
+                <li key={r.url} className="row">
+                  <span>
+                    <a href={r.url} target="_blank" rel="noreferrer noopener" className="shop-name">{r.title}</a>
+                    <small>{r.host}</small>
+                  </span>
+                  <span className="row-actions">
+                    <button type="button" className="text-button" onClick={() => photo.web.openPage(r.url)}>
+                      Photos from this page
+                    </button>
+                    <button type="button" className="text-button" onClick={() => toggle(r.url)} aria-pressed={listed(r.url)}>
+                      {listed(r.url) ? "Added to Where to buy" : "Add to Where to buy"}
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!finds.error && finds.shops.length === 0 && finds.photos.length === 0 && (
+            <small>Nothing found. Try fewer words, like just the brand and product name.</small>
+          )}
+        </>
+      )}
+    </fieldset>
   );
 }
 

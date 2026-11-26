@@ -427,3 +427,15 @@ input[type="checkbox"] { accent-color: var(--ink); margin: 0; width: 18px; heigh
 .decision > .message { flex-basis: 100%; }
 .link-photos { display: grid; gap: 12px; }
 .link-photos .page-photos { margin: 0; }
+
+/* Find on the web: photos to pick, then shops to add or take photos from. */
+.web-search .actions { align-items: center; }
+.web-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
+.web-photo { aspect-ratio: 4 / 5; padding: 4px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--ground); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.web-photo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.web-photo[aria-pressed="true"] { border-color: var(--ink); outline: 2px solid var(--ink); outline-offset: 1px; }
+.web-shops { margin: 0; }
+.web-shops .row > span:first-child { display: grid; min-width: 0; }
+.web-shops .shop-name { color: var(--ink); overflow-wrap: anywhere; }
+.row-actions { display: flex; gap: 16px; flex-wrap: wrap; justify-content: flex-end; }
+.text-button[aria-pressed="true"] { text-decoration: none; font-weight: 600; }

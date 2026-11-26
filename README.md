@@ -37,6 +37,12 @@ Every catalogue photo stands on the app's glass shelf, so the console cuts it ou
 
 The model is about 180 MB and is downloaded once to `~/.cache/beauty-shelf-admin/` (set `CUTOUT_MODEL_PATH` to keep it elsewhere). `npm run dev:local` fetches it; otherwise run `npm run cutout-model`. Without it, only packshots on a plain background can be cut out, and other photos are refused with a message.
 
+## Finding a product on the web
+
+On a review, "Search for this product" looks it up with the Brave Search API: shops selling it (add one to Where to buy, or take photos from its page) and product photos (pick one to see it cut out on the shelf). Searches run only when you click, and repeats of a search are kept while the console runs. Brave includes $5 of free credit a month, about 1,000 searches; each search here uses two.
+
+Put the key in `.env.local` as `BRAVE_SEARCH_API_KEY` (never `NEXT_PUBLIC_`, so it stays on the server). `npm run dev:local` keeps it when it rewrites the Supabase lines.
+
 ## Hosted project
 
 In `beauty-shelf`:

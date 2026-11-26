@@ -15,6 +15,7 @@ import {
 } from "@/lib/images";
 import { isShopLink, shopFromLink } from "@/lib/links";
 import { shopPagePhotos } from "@/lib/photo-sources";
+import { type PhotoResult, searchPhotos, searchShops, type ShopResult } from "@/lib/web-search";
 import { rpc, RpcError } from "@/lib/rpc";
 import type { Submission } from "@/lib/types";
 import { attempt, field } from "./run";
@@ -170,6 +171,39 @@ export async function originalUpload(form: FormData): Promise<Original> {
     return asOriginal(await original(file, file.type, adjustFromForm(form).turn));
   } catch (e) {
     return { error: e instanceof RpcError ? e.message : "This photo couldn’t be read. Try another one." };
+  }
+}
+
+export type WebFinds = { query: string; shops: ShopResult[]; photos: PhotoResult[]; error: string | null };
+
+/** Searches already made, per query, so opening a review again doesn't spend credit. */
+const searches = new Map<string, WebFinds>();
+
+/** Shops selling it and photos of it, found on the web (Brave Search). */
+export async function searchTheWeb(id: string, query?: string): Promise<WebFinds> {
+  let q = "";
+  try {
+    await requireAdmin();
+    const s = await submission(id);
+    q = (query?.trim() || [s.brand_name, s.name, s.variant_label].filter(Boolean).join(" ")).slice(0, 200);
+    const hit = searches.get(q);
+    if (hit) return hit;
+    // Both at once; if one fails, show what the other found.
+    const [shops, photos] = await Promise.allSettled([searchShops(q), searchPhotos(q)]);
+    const failed = [shops, photos].find((r): r is PromiseRejectedResult => r.status === "rejected");
+    const result: WebFinds = {
+      query: q,
+      shops: shops.status === "fulfilled" ? shops.value : [],
+      photos: photos.status === "fulfilled" ? photos.value : [],
+      error: failed ? (failed.reason instanceof RpcError ? failed.reason.message : "Searching failed. Try again.") : null,
+    };
+    if (!failed) {
+      searches.set(q, result);
+      if (searches.size > 100) searches.delete(searches.keys().next().value as string);
+    }
+    return result;
+  } catch (e) {
+    return { query: q, shops: [], photos: [], error: e instanceof RpcError ? e.message : "Searching failed. Try again." };
   }
 }
 
