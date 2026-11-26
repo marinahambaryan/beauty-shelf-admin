@@ -136,6 +136,8 @@ function usePhotoChoice(p: ReviewDecisionProps, initial: PhotoChoice, shop: Shop
   const [choice, setChoice] = useState<PhotoChoice>(initial);
   const [file, setFile] = useState<File>();
   const [linkPhoto, setLinkPhoto] = useState<string>();
+  // Where the photo from a link or the web search was found, to say so under the shelf.
+  const [foundOn, setFoundOn] = useState<{ link?: string; web?: string }>({});
   const [webPhoto, setWebPhoto] = useState<string>();
   // A page to open in "From a link", from a web search result.
   const [linkSeed, setLinkSeed] = useState<{ page: string; at: number }>();
@@ -186,7 +188,16 @@ function usePhotoChoice(p: ReviewDecisionProps, initial: PhotoChoice, shop: Shop
   );
   const linkChip = <RadioChip value="link" choice={choice} onPick={setChoice}>From a link</RadioChip>;
   const linkPicker =
-    choice === "link" ? <LinkPhotos key={linkSeed?.at} picked={linkPhoto} onPick={setLinkPhoto} shop={shop} seed={linkSeed} /> : null;
+    choice === "link" ? <LinkPhotos
+        key={linkSeed?.at}
+        picked={linkPhoto}
+        onPick={(src, page) => {
+          setLinkPhoto(src);
+          setFoundOn((f) => ({ ...f, link: page }));
+        }}
+        shop={shop}
+        seed={linkSeed}
+      /> : null;
   // A photo picked from the web search goes in like a photo from a link.
   const webChip =
     choice === "web" && webPhoto ? (
@@ -198,8 +209,9 @@ function usePhotoChoice(p: ReviewDecisionProps, initial: PhotoChoice, shop: Shop
     ) : null;
   const web = {
     picked: choice === "web" ? webPhoto : undefined,
-    pick: (src: string) => {
+    pick: (src: string, host: string) => {
       setWebPhoto(src);
+      setFoundOn((f) => ({ ...f, web: host }));
       setChoice("web");
     },
     openPage: (page: string) => {
@@ -207,7 +219,13 @@ function usePhotoChoice(p: ReviewDecisionProps, initial: PhotoChoice, shop: Shop
       setChoice("link");
     },
   };
-  return { choice, setChoice, studio, uploadChip, fileInput, linkChip, linkPicker, webChip, web };
+  const source =
+    choice === "web" && foundOn.web ? (
+      <p className="aside">From {foundOn.web}, found on the web.</p>
+    ) : choice === "link" && linkPhoto && foundOn.link ? (
+      <p className="aside">From {hostOf(foundOn.link)}.</p>
+    ) : null;
+  return { choice, setChoice, studio, uploadChip, fileInput, linkChip, linkPicker, webChip, web, source };
 }
 
 /**
@@ -221,7 +239,7 @@ function LinkPhotos({
   seed,
 }: {
   picked?: string;
-  onPick: (src: string) => void;
+  onPick: (src: string, page: string) => void;
   shop: ShopLinksState;
   seed?: { page: string; at: number };
 }) {
@@ -244,7 +262,7 @@ function LinkPhotos({
       const full = /^https?:\/\//i.test(address) ? address : `https://${address}`;
       setFound({ page: full, ...result });
       if (result.photos[0]) {
-        onPick(result.photos[0]);
+        onPick(result.photos[0], full);
         if (isShopLink(full)) setListed(full, true);
       }
     });
@@ -289,7 +307,7 @@ function LinkPhotos({
                   name="link_photo"
                   value={src}
                   checked={picked === src}
-                  onChange={() => onPick(src)}
+                  onChange={() => onPick(src, found.page)}
                   aria-label={`Photo ${i + 1} on the page`}
                 />
                 {/* eslint-disable-next-line @next/next/no-img-element -- remote shop images, shown to choose from */}
@@ -336,6 +354,7 @@ function NewForm({ p }: { p: ReviewDecisionProps }) {
   return (
     <ActionForm action={approveSubmission.bind(null, p.id)} className="decision">
       <PhotoStudio photo={photo.studio()} name={p.name} category={category} neighbours={p.neighbours}>
+        {photo.source}
         <TheirPhotoNote p={p} />
       </PhotoStudio>
 
@@ -424,6 +443,7 @@ function LinkForm({ p, match }: { p: ReviewDecisionProps; match: Match }) {
   return (
     <ActionForm action={linkSubmission.bind(null, p.id)} className="decision">
       <PhotoStudio photo={photo.studio(match.image)} name={match.name} category={match.category} neighbours={p.neighbours}>
+        {photo.source}
         <TheirPhotoNote p={p} />
       </PhotoStudio>
 
@@ -556,7 +576,7 @@ function WebSearch({
                   type="button"
                   className="web-photo"
                   aria-pressed={photo.web.picked === ph.full}
-                  onClick={() => photo.web.pick(ph.full)}
+                  onClick={() => photo.web.pick(ph.full, ph.host)}
                   title={ph.host}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element -- search thumbnails */}
