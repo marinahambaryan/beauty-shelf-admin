@@ -7,11 +7,14 @@ import { ShadeOrSize, Text } from "@/components/fields";
 import { ProductForm } from "@/components/product-form";
 import { PhotoPicker } from "@/components/photo-picker";
 import { OnGlass } from "@/components/shelf";
+import { SentPhotos } from "@/components/sent-photos";
 import { ShopLinks } from "@/components/shop-links";
 import { catalogImageUrl, textParam } from "@/lib/format";
+import { shelfNeighbours } from "@/lib/neighbours";
 import { obfPhotos, shopPagePhotos } from "@/lib/photo-sources";
 import { rpc } from "@/lib/rpc";
-import type { Brand, Product, Variant } from "@/lib/types";
+import { createClient } from "@/lib/supabase/server";
+import type { Brand, Product, SentPhoto, Variant } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Product" };
 
@@ -44,6 +47,18 @@ function VariantRow({ productId, variant, canDelete }: { productId: string; vari
   );
 }
 
+/** Photos people sent of it, with short-lived links to show them. */
+async function sentPhotos(productId: string) {
+  const rows = await rpc<SentPhoto[]>("admin_list_product_photos", { p_product_id: productId }).catch(() => []);
+  if (rows.length === 0) return [];
+  const supabase = await createClient();
+  const { data } = await supabase.storage.from("product-photos").createSignedUrls(rows.map((r) => r.image_path), 600);
+  return rows.flatMap((r, i) => {
+    const src = data?.[i]?.signedUrl;
+    return src ? [{ submissionId: r.submission_id, src, by: r.submitted_by, shared: r.photo_shared }] : [];
+  });
+}
+
 async function pagePhotos(address: string | undefined) {
   if (!address) return null;
   let host = address;
@@ -63,9 +78,10 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
     rpc<Brand[]>("admin_list_brands"),
   ]);
   if (!product) notFound();
-  const [obf, page] = await Promise.all([
+  const [obf, page, sent] = await Promise.all([
     obfPhotos(product.variants.map((v) => v.barcode).filter((b): b is string => Boolean(b))),
     pagePhotos(photosFrom),
+    sentPhotos(id),
   ]);
   const archived = product.catalog_status === "archived";
   const unnamed = product.variants.some((v) => v.is_default && !v.label);
@@ -78,7 +94,17 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
           <OnGlass src={catalogImageUrl(product.image_url)} alt={product.name} />
           {product.image_needs_review && <p className="aside">This photo was flagged as weak on import. Choose a better one below.</p>}
           {product.image_credit && <p className="aside">{product.image_credit}</p>}
-          <PhotoPicker key={product.image_url} productId={id} name={product.name} obf={obf} page={page} open={Boolean(page) || product.image_needs_review || !product.image_url} />
+          {sent.length > 0 && (
+            <SentPhotos
+              productId={id}
+              name={product.name}
+              category={product.category}
+              photos={sent}
+              neighbours={await shelfNeighbours(product.category, [id])}
+              hasPhoto={Boolean(product.image_url)}
+            />
+          )}
+          <PhotoPicker key={product.image_url} productId={id} name={product.name} obf={obf} page={page} open={Boolean(page) || product.image_needs_review || (!product.image_url && sent.length === 0)} />
           {product.image_url && (
             <ActionButton action={clearProductImage.bind(null, id)} variant="plain">Remove image</ActionButton>
           )}

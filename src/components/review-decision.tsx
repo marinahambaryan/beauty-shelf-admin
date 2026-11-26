@@ -1,23 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
-import {
-  approveSubmission,
-  previewPagePhoto,
-  previewTheirPhoto,
-  previewUpload,
-  rejectSubmission,
-  type Preview,
-} from "@/actions/review";
+import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { approveSubmission, linkSubmission, rejectSubmission, type PhotoSource } from "@/actions/review";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { BrandField, LongText, Text } from "@/components/fields";
-import { categoryLabel, CATEGORIES } from "@/lib/format";
+import { PhotoStudio, type Neighbour, type StudioPhoto } from "@/components/photo-studio";
 import { ProductImage } from "@/components/product-image";
+import { categoryLabel, CATEGORIES } from "@/lib/format";
 import { hostOf, isShopLink, shopFromLink } from "@/lib/links";
-import { standBox } from "@/lib/shelf";
 
-type Neighbour = { id: string; name: string; category: string; src: string };
 type Link = { url: string; shop: string };
+
+export type Match = {
+  id: string;
+  name: string;
+  brand: string;
+  category: string;
+  image: string | null;
+  variants: { id: string; label: string | null }[];
+  shops: string[];
+};
 
 export type ReviewDecisionProps = {
   id: string;
@@ -27,282 +30,399 @@ export type ReviewDecisionProps = {
   variantLabel: string | null;
   /** A short-lived link to the photo they sent, if any. */
   ownPhoto: string | null;
-  photoShared: boolean;
+  /** Their answer to sharing it: yes, no, or null if they were never asked (D70). */
+  photoShared: boolean | null;
   pagePhotos: string[];
   sourceUrl: string | null;
   neighbours: Neighbour[];
   brands: { id: string; name: string }[];
-  /** "Already in the catalogue?", rendered on the server. */
-  similar?: ReactNode;
+  /** Catalogue products it may already be, best first. */
+  matches: Match[];
 };
 
-type Choice = "theirs" | "upload" | "none" | `page:${number}`;
-
 /**
- * The review decision (D70): on the left the product as it will stand on a shelf, on the right
- * the photo, the details, where to buy, and Add to catalogue or Reject.
+ * The review decision (D70). If it may already be in the catalogue, that's the first question:
+ * the same product is linked (and can take their photo); a new one is added. Either way, the
+ * left column shows it standing on a shelf.
  */
 export function ReviewDecision(p: ReviewDecisionProps) {
-  const canUseTheirs = Boolean(p.ownPhoto && p.photoShared);
-  const [choice, setChoice] = useState<Choice>(canUseTheirs ? "theirs" : "none");
-  const [previews, setPreviews] = useState<Record<string, Preview>>({});
-  const [loading, startLoading] = useTransition();
-  const [links, setLinks] = useState<Link[]>(
-    p.sourceUrl && isShopLink(p.sourceUrl) ? [{ url: p.sourceUrl, shop: shopFromLink(p.sourceUrl) }] : [],
-  );
-  const [linkDraft, setLinkDraft] = useState("");
-  const [linkError, setLinkError] = useState<string>();
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [category, setCategory] = useState(p.category);
-
-  // Cut out the chosen photo once; switching back shows the result again straight away.
-  const load = (key: string, make: () => Promise<Preview>) => {
-    if (previews[key]) return;
-    startLoading(async () => {
-      const result = await make();
-      setPreviews((prev) => ({ ...prev, [key]: result }));
-    });
-  };
-  useEffect(() => {
-    if (choice === "theirs") load("theirs", () => previewTheirPhoto(p.id));
-    if (choice.startsWith("page:")) load(choice, () => previewPagePhoto(p.id, Number(choice.slice(5))));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the choice changes
-  }, [choice]);
-
-  const onFile = (file: File | undefined) => {
-    if (!file) return;
-    const key = `upload:${file.name}:${file.size}:${file.lastModified}`;
-    setChoice("upload");
-    setPreviews((prev) => ({ ...prev, upload: prev[key] ?? { src: undefined } }));
-    const data = new FormData();
-    data.set("image", file);
-    startLoading(async () => {
-      const result = await previewUpload(data);
-      setPreviews((prev) => ({ ...prev, upload: result, [key]: result }));
-    });
-  };
-
-  const current = choice === "none" ? null : previews[choice.startsWith("upload") ? "upload" : choice];
-  const box = standBox(category);
-
-  const addLink = () => {
-    const url = linkDraft.trim();
-    if (!url) return;
-    const full = /^https?:\/\//i.test(url) ? url : `https://${url}`;
-    if (!isShopLink(full)) return setLinkError("That isn’t a web link. Paste the shop’s full address.");
-    if (links.some((l) => l.url === full)) return setLinkError("That link is already here.");
-    setLinks([...links, { url: full, shop: shopFromLink(full) }]);
-    setLinkDraft("");
-    setLinkError(undefined);
-  };
+  const [mode, setMode] = useState<"same" | "new" | null>(p.matches.length ? null : "new");
+  const [matchId, setMatchId] = useState(p.matches[0]?.id);
+  const match = p.matches.find((m) => m.id === matchId) ?? p.matches[0];
 
   return (
-    <div className="decision">
-      {/* What it will look like */}
-      <section className="decision-preview" aria-labelledby="preview-title">
-        <h2 id="preview-title">How it will look on a shelf</h2>
-        <div className="preview-shelf">
-          {p.neighbours.slice(0, 1).map((n) => (
-            <Stand key={n.id} box={standBox(n.category)}>
-              <ProductImage src={n.src} alt={`${n.name}, for scale`} />
-            </Stand>
-          ))}
-          <Stand box={box} current>
-            {current?.src ? (
-              // eslint-disable-next-line @next/next/no-img-element -- a preview made on the server
-              <img src={current.src} alt={`${p.name}, as it will stand`} />
-            ) : (
-              <ProductImage src={null} alt="" />
-            )}
-          </Stand>
-          {p.neighbours.slice(1, 2).map((n) => (
-            <Stand key={n.id} box={standBox(n.category)}>
-              <ProductImage src={n.src} alt={`${n.name}, for scale`} />
-            </Stand>
-          ))}
-        </div>
-        <p className="preview-status" role="status" aria-live="polite">
-          {loading && !current?.src
-            ? "Removing the background…"
-            : current?.error
-              ? <span className="message-error-text">{current.error}</span>
-              : choice === "none"
-                ? "No photo: it stands as the drawing until it has one."
-                : current?.src
-                  ? `Background removed${current.straightened ? `, straightened by ${current.straightened}°` : ""}, standing on its base.`
-                  : ""}
-        </p>
-
-        {p.ownPhoto && (
-          <div className="sent-photo">
-            {/* eslint-disable-next-line @next/next/no-img-element -- a signed link to their photo */}
-            <img src={p.ownPhoto} alt="The photo they sent" />
-            <p className="aside">
-              {canUseTheirs
-                ? "What they sent. They agreed to share it when they sent the product."
-                : "What they sent. They didn’t agree to share it, so it’s only for reviewing."}{" "}
-              <a href={p.ownPhoto} target="_blank" rel="noreferrer noopener">Open it</a>
-            </p>
-          </div>
-        )}
-      </section>
-
-      {/* The decision */}
-      <section className="decision-form">
-        {p.similar}
-
-        <ActionForm action={approveSubmission.bind(null, p.id)} className="decision-steps">
-          <fieldset className="step">
-            <legend>Photo</legend>
-            <div className="chips" role="radiogroup" aria-label="Catalogue photo">
-              {canUseTheirs && <ChoiceChip value="theirs" choice={choice} onPick={setChoice}>Their photo</ChoiceChip>}
-              {p.pagePhotos.length > 0 && (
-                <ChoiceChip value="page:0" choice={choice.startsWith("page:") ? "page:0" : choice} onPick={setChoice}>
-                  Shop photo
-                </ChoiceChip>
-              )}
-              <label className={`chip${choice === "upload" ? " chip-on" : ""}`}>
-                <input
-                  type="radio"
-                  name="photo"
-                  value="upload"
-                  checked={choice === "upload"}
-                  onChange={() => {
-                    setChoice("upload");
-                    if (!fileRef.current?.files?.length) fileRef.current?.click();
-                  }}
-                />
-                Upload one
-              </label>
-              <ChoiceChip value="none" choice={choice} onPick={setChoice}>No photo yet</ChoiceChip>
+    <>
+      {p.matches.length > 0 && match && (
+        <section className="same-card" aria-labelledby="same-title">
+          <h2 id="same-title">Is this already in the catalogue?</h2>
+          <div className="same-compare">
+            <div className="same-side">
+              <span className="thumb-lg">
+                {p.ownPhoto ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- a signed link to their photo
+                  <img src={p.ownPhoto} alt="" className="cover" />
+                ) : (
+                  <ProductImage src={null} alt="" />
+                )}
+              </span>
+              <div>
+                <strong>What they sent</strong>
+                <small>{[p.brand, p.name, p.variantLabel].filter(Boolean).join(", ")}</small>
+              </div>
             </div>
-            {choice.startsWith("page:") && (
-              <>
-                <div className="page-photos">
-                  {p.pagePhotos.map((src, i) => (
-                    <label key={src} className="page-photo">
-                      <input
-                        type="radio"
-                        name="photo"
-                        value={`page:${i}`}
-                        checked={choice === `page:${i}`}
-                        onChange={() => setChoice(`page:${i}`)}
-                        aria-label={`Shop photo ${i + 1}`}
-                      />
-                      {/* eslint-disable-next-line @next/next/no-img-element -- remote shop images, shown for reference */}
-                      <img src={src} alt="" referrerPolicy="no-referrer" loading="lazy" />
-                    </label>
-                  ))}
-                </div>
-                <label className="option">
-                  <input type="checkbox" name="permission" />
-                  <span>The brand or shop allows us to use this photo</span>
-                </label>
-              </>
-            )}
-            <input
-              ref={fileRef}
-              type="file"
-              name="image"
-              accept="image/webp,image/png,image/jpeg"
-              aria-label="Photo to upload"
-              hidden={choice !== "upload"}
-              onChange={(e) => onFile(e.target.files?.[0])}
-            />
-          </fieldset>
+            <span className="same-sign" aria-hidden="true">≈</span>
+            <div className="same-side">
+              <span className="thumb-lg"><ProductImage src={match.image} alt="" /></span>
+              <div>
+                <strong>{match.name}</strong>
+                <small>
+                  {[match.brand, categoryLabel(match.category), match.image ? null : "no photo yet"].filter(Boolean).join(", ")}
+                </small>
+              </div>
+            </div>
+          </div>
+          <div className="chips" role="radiogroup" aria-label="Is it the same product?">
+            <Chip on={mode === "same"} onPick={() => setMode("same")}>Same product</Chip>
+            <Chip on={mode === "new"} onPick={() => setMode("new")}>It’s a different product</Chip>
+          </div>
+          {p.matches.length > 1 && (
+            <p className="aside">
+              Or compare with{" "}
+              {p.matches
+                .filter((m) => m.id !== match.id)
+                .map((m, i, all) => (
+                  <span key={m.id}>
+                    <button type="button" className="text-button" onClick={() => setMatchId(m.id)}>{m.name}</button>
+                    {i < all.length - 1 ? ", " : ""}
+                  </span>
+                ))}
+            </p>
+          )}
+        </section>
+      )}
 
-          <fieldset className="step">
-            <legend>Details</legend>
-            <BrandField brands={p.brands} defaultValue={p.brand} />
-            <Text label="Name" name="name" defaultValue={p.name} required maxLength={200} />
+      {mode === "same" && match && <LinkForm key={match.id} p={p} match={match} />}
+      {mode === "new" && <NewForm p={p} />}
+      {mode === null && (
+        <div className="decide-later">
+          <p className="aside">Choose one to continue.</p>
+          <RejectButton id={p.id} />
+        </div>
+      )}
+    </>
+  );
+}
+
+type PhotoChoice = "theirs" | "upload" | "none" | "keep" | `page:${number}`;
+
+/** The photo chips, an upload field, and what stands on the shelf for the choice. */
+function usePhotoChoice(p: ReviewDecisionProps, initial: PhotoChoice) {
+  const [choice, setChoice] = useState<PhotoChoice>(initial);
+  const [file, setFile] = useState<File>();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const studio = (existing?: string | null): StudioPhoto => {
+    if (choice === "theirs") return { kind: "source", source: { kind: "theirs", submissionId: p.id } };
+    if (choice.startsWith("page:")) {
+      const source: PhotoSource = { kind: "page", submissionId: p.id, index: Number(choice.slice(5)) };
+      return { kind: "source", source };
+    }
+    if (choice === "upload") return file ? { kind: "upload", file } : { kind: "none" };
+    if (choice === "keep" && existing) return { kind: "existing", src: existing };
+    return { kind: "none" };
+  };
+  const uploadChip = (
+    <label className={`chip${choice === "upload" ? " chip-on" : ""}`}>
+      <input
+        type="radio"
+        name="photo"
+        value="upload"
+        checked={choice === "upload"}
+        onChange={() => {
+          setChoice("upload");
+          if (!file) fileRef.current?.click();
+        }}
+      />
+      Upload one
+    </label>
+  );
+  const fileInput = (
+    <input
+      ref={fileRef}
+      type="file"
+      name="image"
+      accept="image/webp,image/png,image/jpeg"
+      aria-label="Photo to upload"
+      hidden={choice !== "upload"}
+      onChange={(e) => {
+        const f = e.target.files?.[0];
+        if (f) {
+          setFile(f);
+          setChoice("upload");
+        }
+      }}
+    />
+  );
+  return { choice, setChoice, studio, uploadChip, fileInput };
+}
+
+function TheirPhotoNote({ p }: { p: ReviewDecisionProps }) {
+  if (!p.ownPhoto) return null;
+  return (
+    <div className="sent-photo">
+      {/* eslint-disable-next-line @next/next/no-img-element -- a signed link to their photo */}
+      <img src={p.ownPhoto} alt="The photo they sent" />
+      <p className="aside">
+        {p.photoShared === true
+          ? "They said yes to sharing it when they sent the product."
+          : p.photoShared === null
+            ? "They sent it before we asked about sharing photos."
+            : "They chose not to share it, so it’s only for reviewing."}{" "}
+        <a href={p.ownPhoto} target="_blank" rel="noreferrer noopener">Open it</a>
+      </p>
+    </div>
+  );
+}
+
+const canUseTheirs = (p: ReviewDecisionProps) => Boolean(p.ownPhoto && p.photoShared !== false);
+
+function NewForm({ p }: { p: ReviewDecisionProps }) {
+  const photo = usePhotoChoice(p, canUseTheirs(p) ? "theirs" : "none");
+  const [category, setCategory] = useState(p.category);
+  const { choice, setChoice } = photo;
+
+  return (
+    <ActionForm action={approveSubmission.bind(null, p.id)} className="decision">
+      <PhotoStudio photo={photo.studio()} name={p.name} category={category} neighbours={p.neighbours}>
+        <TheirPhotoNote p={p} />
+      </PhotoStudio>
+
+      <div className="decision-form decision-steps">
+        <fieldset className="step">
+          <legend>Photo</legend>
+          <div className="chips" role="radiogroup" aria-label="Catalogue photo">
+            {canUseTheirs(p) && <RadioChip value="theirs" choice={choice} onPick={setChoice}>Their photo</RadioChip>}
+            {p.pagePhotos.length > 0 && (
+              <RadioChip value="page:0" choice={choice.startsWith("page:") ? "page:0" : choice} onPick={setChoice}>
+                Shop photo
+              </RadioChip>
+            )}
+            {photo.uploadChip}
+            <RadioChip value="none" choice={choice} onPick={setChoice}>No photo yet</RadioChip>
+          </div>
+          {choice.startsWith("page:") && (
+            <>
+              <div className="page-photos">
+                {p.pagePhotos.map((src, i) => (
+                  <label key={src} className="page-photo">
+                    <input
+                      type="radio"
+                      name="photo"
+                      value={`page:${i}`}
+                      checked={choice === `page:${i}`}
+                      onChange={() => setChoice(`page:${i}`)}
+                      aria-label={`Shop photo ${i + 1}`}
+                    />
+                    {/* eslint-disable-next-line @next/next/no-img-element -- remote shop images, shown for reference */}
+                    <img src={src} alt="" referrerPolicy="no-referrer" loading="lazy" />
+                  </label>
+                ))}
+              </div>
+              <label className="option">
+                <input type="checkbox" name="permission" />
+                <span>The brand or shop allows us to use this photo</span>
+              </label>
+            </>
+          )}
+          {photo.fileInput}
+        </fieldset>
+
+        <fieldset className="step">
+          <legend>Details</legend>
+          <BrandField brands={p.brands} defaultValue={p.brand} />
+          <Text label="Name" name="name" defaultValue={p.name} required maxLength={200} />
+          <label className="field">
+            <span>Category</span>
+            <select name="category" value={category} onChange={(e) => setCategory(e.target.value)}>
+              {CATEGORIES.map((c) => (
+                <option key={c} value={c}>{categoryLabel(c)}</option>
+              ))}
+            </select>
+          </label>
+          {p.variantLabel && (
+            <Text label="Shade or size" name="variant" defaultValue={p.variantLabel} maxLength={120}
+              hint="Empty it if the product comes in one version." />
+          )}
+        </fieldset>
+
+        <ShopLinksStep p={p} existing={[]} />
+
+        <div className="step decide">
+          <div className="actions">
+            <SubmitButton>Add to catalogue</SubmitButton>
+            <RejectButton id={p.id} />
+          </div>
+          <small>They’ll see on Home that it joined the catalogue.</small>
+        </div>
+      </div>
+    </ActionForm>
+  );
+}
+
+function LinkForm({ p, match }: { p: ReviewDecisionProps; match: Match }) {
+  const photo = usePhotoChoice(p, match.image ? "keep" : canUseTheirs(p) ? "theirs" : "none");
+  const { choice, setChoice } = photo;
+  // Their shade or size: the one with the same label, else the first.
+  const guess =
+    match.variants.find((v) => v.label && p.variantLabel && v.label.toLowerCase() === p.variantLabel.toLowerCase()) ??
+    match.variants[0];
+  const adding = choice === "theirs" || choice === "upload";
+
+  return (
+    <ActionForm action={linkSubmission.bind(null, p.id)} className="decision">
+      <PhotoStudio photo={photo.studio(match.image)} name={match.name} category={match.category} neighbours={p.neighbours}>
+        <TheirPhotoNote p={p} />
+      </PhotoStudio>
+
+      <div className="decision-form decision-steps">
+        <input type="hidden" name="product_name" value={match.name} />
+        <fieldset className="step">
+          <legend>Their shade or size</legend>
+          {match.variants.length > 1 ? (
             <label className="field">
-              <span>Category</span>
-              <select name="category" value={category} onChange={(e) => setCategory(e.target.value)}>
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>{categoryLabel(c)}</option>
+              <span className="visually-hidden">Shade or size</span>
+              <select name="variant" defaultValue={guess?.id}>
+                {match.variants.map((v) => (
+                  <option key={v.id} value={v.id}>{v.label ?? "No shade or size"}</option>
                 ))}
               </select>
             </label>
-            {p.variantLabel && (
-              <Text label="Shade or size" name="variant" defaultValue={p.variantLabel} maxLength={120}
-                hint="Empty it if the product comes in one version." />
+          ) : (
+            <>
+              <input type="hidden" name="variant" value={guess?.id} />
+              <p className="aside">{guess?.label ?? "It comes in one version."}</p>
+            </>
+          )}
+          <small>Their library entry becomes this catalogue product.</small>
+        </fieldset>
+
+        <fieldset className="step">
+          <legend>Photo for the catalogue product</legend>
+          <div className="chips" role="radiogroup" aria-label="Catalogue photo">
+            {match.image && <RadioChip value="keep" choice={choice} onPick={setChoice}>Keep its photo</RadioChip>}
+            {canUseTheirs(p) && (
+              <RadioChip value="theirs" choice={choice} onPick={setChoice}>
+                {match.image ? "Use their photo instead" : "Use their photo"}
+              </RadioChip>
             )}
-          </fieldset>
-
-          <fieldset className="step">
-            <legend>Where to buy</legend>
-            {links.length === 0 && <p className="aside">No shop links yet. People see them when they tap BUY.</p>}
-            <ul className="rows shop-rows">
-              {links.map((l) => (
-                <li key={l.url} className="row">
-                  <span>
-                    <span className="shop-name">{l.shop}</span>
-                    <small><a href={l.url} target="_blank" rel="noreferrer noopener">{hostOf(l.url)}</a></small>
-                  </span>
-                  <button type="button" className="button button-danger-text"
-                    onClick={() => setLinks(links.filter((x) => x.url !== l.url))}
-                    aria-label={`Remove ${l.shop}`}>
-                    Remove
-                  </button>
-                  <input type="hidden" name="link_url" value={l.url} />
-                  <input type="hidden" name="link_shop" value={l.shop} />
-                </li>
-              ))}
-            </ul>
-            <div className="inline-form">
-              <label className="field">
-                <span>Add a shop link</span>
-                <input
-                  type="url"
-                  value={linkDraft}
-                  placeholder="https://"
-                  onChange={(e) => setLinkDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      addLink();
-                    }
-                  }}
-                  aria-invalid={linkError ? true : undefined}
-                />
-              </label>
-              <button type="button" className="button button-secondary" onClick={addLink}>Add</button>
-            </div>
-            <small className={linkError ? "message-error-text" : undefined}>
-              {linkError ?? "We fill in the shop’s name from the link."}
-            </small>
-          </fieldset>
-
-          <div className="step decide">
-            <div className="actions">
-              <SubmitButton>Add to catalogue</SubmitButton>
-              <RejectButton id={p.id} />
-            </div>
-            <small>They’ll see on Home that it joined the catalogue.</small>
+            {photo.uploadChip}
+            {!match.image && <RadioChip value="none" choice={choice} onPick={setChoice}>Leave without a photo</RadioChip>}
           </div>
-        </ActionForm>
-      </section>
-    </div>
+          {photo.fileInput}
+          <small>
+            {match.image
+              ? "Everyone who has it sees its photo. Replace it only if this one is better."
+              : "It has no photo yet, so everyone who has it would see this one."}
+          </small>
+        </fieldset>
+
+        <ShopLinksStep p={p} existing={match.shops} />
+
+        <div className="step decide">
+          <div className="actions">
+            <SubmitButton>{adding ? "Link and add the photo" : "Link"}</SubmitButton>
+            <RejectButton id={p.id} />
+          </div>
+          <small>They’ll see on Home that it’s in the catalogue.</small>
+        </div>
+      </div>
+    </ActionForm>
   );
 }
 
-function Stand({ box, current, children }: { box: { width: number; height: number }; current?: boolean; children: ReactNode }) {
+function ShopLinksStep({ p, existing }: { p: ReviewDecisionProps; existing: string[] }) {
+  const [links, setLinks] = useState<Link[]>(
+    p.sourceUrl && isShopLink(p.sourceUrl) ? [{ url: p.sourceUrl, shop: shopFromLink(p.sourceUrl) }] : [],
+  );
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string>();
+
+  const add = () => {
+    const url = draft.trim();
+    if (!url) return;
+    const full = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+    if (!isShopLink(full)) return setError("That isn’t a web link. Paste the shop’s full address.");
+    if (links.some((l) => l.url === full)) return setError("That link is already here.");
+    setLinks([...links, { url: full, shop: shopFromLink(full) }]);
+    setDraft("");
+    setError(undefined);
+  };
+
   return (
-    <div className={current ? "stand stand-current" : "stand"} style={{ width: box.width, height: box.height }}>
-      {children}
-    </div>
+    <fieldset className="step">
+      <legend>Where to buy</legend>
+      {existing.length > 0 && (
+        <p className="aside">
+          Already has {existing.length === 1 ? "1 shop" : `${existing.length} shops`}: {existing.join(", ")}.
+        </p>
+      )}
+      {links.length === 0 && existing.length === 0 && <p className="aside">No shop links yet. People see them when they tap BUY.</p>}
+      <ul className="rows shop-rows">
+        {links.map((l) => (
+          <li key={l.url} className="row">
+            <span>
+              <span className="shop-name">{l.shop}</span>
+              <small><a href={l.url} target="_blank" rel="noreferrer noopener">{hostOf(l.url)}</a></small>
+            </span>
+            <button type="button" className="button button-danger-text"
+              onClick={() => setLinks(links.filter((x) => x.url !== l.url))} aria-label={`Remove ${l.shop}`}>
+              Remove
+            </button>
+            <input type="hidden" name="link_url" value={l.url} />
+            <input type="hidden" name="link_shop" value={l.shop} />
+          </li>
+        ))}
+      </ul>
+      <div className="inline-form">
+        <label className="field">
+          <span>Add a shop link</span>
+          <input
+            type="url"
+            value={draft}
+            placeholder="https://"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                add();
+              }
+            }}
+            aria-invalid={error ? true : undefined}
+          />
+        </label>
+        <button type="button" className="button button-secondary" onClick={add}>Add</button>
+      </div>
+      <small className={error ? "message-error-text" : undefined}>{error ?? "We fill in the shop’s name from the link."}</small>
+    </fieldset>
   );
 }
 
-function ChoiceChip({
+function Chip({ on, onPick, children }: { on: boolean; onPick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" role="radio" aria-checked={on} className={`chip${on ? " chip-on" : ""}`} onClick={onPick}>
+      {children}
+    </button>
+  );
+}
+
+function RadioChip({
   value,
   choice,
   onPick,
   children,
 }: {
-  value: Choice;
-  choice: Choice;
-  onPick: (c: Choice) => void;
+  value: PhotoChoice;
+  choice: PhotoChoice;
+  onPick: (c: PhotoChoice) => void;
   children: ReactNode;
 }) {
   return (
@@ -313,25 +433,36 @@ function ChoiceChip({
   );
 }
 
-/** Reject asks for an optional reason in a small dialog, rather than a second form on the page. */
+/**
+ * Reject asks for an optional reason in a small dialog. The dialog has its own form, so it's
+ * rendered at the end of the page, not inside the approval form (forms can't nest).
+ */
 function RejectButton({ id }: { id: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  // False while rendering on the server, true in the browser.
+  const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
   return (
     <>
       <button type="button" className="button button-secondary" onClick={() => dialog.current?.showModal()}>
         Reject
       </button>
-      <dialog ref={dialog} className="confirm">
-        <h2>Reject this product?</h2>
-        <p>It stays in their library. They see that it wasn’t added, with your reason.</p>
-        <ActionForm action={rejectSubmission.bind(null, id)}>
-          <LongText label="Reason" name="reason" maxLength={500} hint="Optional. Write it for the person who sent this." />
-          <div className="actions">
-            <SubmitButton variant="primary">Reject</SubmitButton>
-            <button type="button" className="button button-plain" onClick={() => dialog.current?.close()}>Cancel</button>
-          </div>
-        </ActionForm>
-      </dialog>
+      {mounted &&
+        createPortal(
+          <dialog ref={dialog} className="confirm">
+            <h2>Reject this product?</h2>
+            <p>It stays in their library. They see that it wasn’t added, with your reason.</p>
+            <ActionForm action={rejectSubmission.bind(null, id)}>
+              <LongText label="Reason" name="reason" maxLength={500} hint="Optional. Write it for the person who sent this." />
+              <div className="actions">
+                <SubmitButton variant="primary">Reject</SubmitButton>
+                <button type="button" className="button button-plain" onClick={() => dialog.current?.close()}>Cancel</button>
+              </div>
+            </ActionForm>
+          </dialog>,
+          document.body,
+        )}
     </>
   );
 }
+
+const noSubscribe = () => () => {};

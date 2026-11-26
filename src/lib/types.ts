@@ -23,7 +23,8 @@ export type SubmissionRow = {
   page_image_urls: string[] | null;
   barcode: string | null;
   /** They agreed their own photo may become the catalogue photo (D70). */
-  photo_shared?: boolean;
+  /** Their answer to sharing their photo: yes, no, or null if they were never asked (D70). */
+  photo_shared?: boolean | null;
 };
 
 export type SimilarProduct = {
@@ -123,4 +124,13 @@ export type Review = {
   rating: number;
   body: string;
   updated_at: string;
+};
+
+/** A photo someone sent of a product that went into the catalogue (admin_list_product_photos). */
+export type SentPhoto = {
+  submission_id: string;
+  image_path: string;
+  submitted_by: string;
+  photo_shared: boolean | null;
+  reviewed_at: string | null;
 };

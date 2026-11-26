@@ -1,7 +1,8 @@
 import "server-only";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
-import { prepareCatalogImage } from "@/lib/cutout";
+import type { Adjust } from "@/lib/adjust";
+import { originalPreview, prepareCatalogImage } from "@/lib/cutout";
 import { RpcError } from "@/lib/rpc";
 import { createClient } from "@/lib/supabase/server";
 
@@ -21,12 +22,17 @@ export const MAX_SOURCE_BYTES = 6 * 1024 * 1024;
  * Cuts a photo out for the shelf (lib/cutout.ts). With `requireCutOut`, a photo whose
  * background couldn't be removed is refused rather than stored as it is.
  */
-export async function prepare(body: Blob, type: string, { requireCutOut = false } = {}) {
-  if (!EXTENSIONS[type]) {
+type PrepareOptions = { requireCutOut?: boolean; adjust?: Adjust };
+
+/** Types people's own photos may have, besides what can be uploaded here. */
+const readable = (type: string) => Boolean(EXTENSIONS[type]) || type === "image/heic" || type === "image/heif";
+
+export async function prepare(body: Blob, type: string, { requireCutOut = false, adjust }: PrepareOptions = {}) {
+  if (!readable(type)) {
     throw new RpcError("That file type isn't supported. Use a WebP, PNG or JPG image.");
   }
   if (body.size > MAX_SOURCE_BYTES) throw new RpcError("That image is over 6 MB. Choose a smaller one.");
-  const prepared = await prepareCatalogImage(await body.arrayBuffer()).catch(() => {
+  const prepared = await prepareCatalogImage(await body.arrayBuffer(), adjust).catch(() => {
     throw new RpcError("That image couldn't be read. Try another file.");
   });
   if (requireCutOut && !prepared.cutOut) {
@@ -35,7 +41,16 @@ export async function prepare(body: Blob, type: string, { requireCutOut = false 
   return prepared;
 }
 
-async function store(body: Blob, type: string, productName: string, options?: { requireCutOut?: boolean }) {
+/** The photo turned as asked, as a JPEG to crop on or compare with. */
+export async function original(body: Blob, type: string, turn: Adjust["turn"]) {
+  if (!readable(type)) throw new RpcError("That file type isn't supported. Use a WebP, PNG or JPG image.");
+  if (body.size > MAX_SOURCE_BYTES) throw new RpcError("That image is over 6 MB. Choose a smaller one.");
+  return originalPreview(await body.arrayBuffer(), turn).catch(() => {
+    throw new RpcError("That image couldn't be read. Try another file.");
+  });
+}
+
+async function store(body: Blob, type: string, productName: string, options?: PrepareOptions) {
   // Every catalogue photo stands on the app's shelf: cut out, trimmed, stored as WebP.
   const prepared = await prepare(body, type, options);
   const fileName = fileNameFor(productName, "webp");
@@ -53,15 +68,16 @@ export async function discardStored(path: string | null) {
 }
 
 /** Uploads the form's `image` file, if there is one, and returns its catalogue path. */
-export async function uploadImage(form: FormData, productName: string) {
+export async function uploadImage(form: FormData, productName: string, adjust?: Adjust) {
   const file = form.get("image");
   if (!(file instanceof File) || file.size === 0) return null;
-  return store(file, file.type, productName);
+  return store(file, file.type, productName, { adjust });
 }
 
 /**
- * Someone's own photo, sent with their product for review. Readable by admins only while the
- * submission waits (storage policy "photos: admins read submitted").
+ * Someone's own photo, sent with their product. Readable by admins while the submission waits,
+ * and afterwards if it went into the catalogue and they didn't say no to sharing it (storage
+ * policy "photos: admins read submitted").
  */
 export async function downloadOwnPhoto(path: string) {
   const supabase = await createClient();
@@ -71,9 +87,9 @@ export async function downloadOwnPhoto(path: string) {
 }
 
 /** Their photo, cut out and stored as the catalogue photo. Refused if it can't be cut out. */
-export async function storeOwnPhoto(path: string, productName: string) {
+export async function storeOwnPhoto(path: string, productName: string, adjust?: Adjust) {
   const photo = await downloadOwnPhoto(path);
-  return store(photo, photo.type || "image/jpeg", productName, { requireCutOut: true });
+  return store(photo, photo.type || "image/jpeg", productName, { requireCutOut: true, adjust });
 }
 
 /** Private, loopback and link-local addresses: never fetched, so a page can't point us inside. */
@@ -102,9 +118,9 @@ async function assertPublic(url: URL) {
  * Copies a photo from the shop page into the catalogue bucket. Follows at most three redirects,
  * checking each hop, and reads at most 2 MB.
  */
-export async function copyPageImage(address: string, productName: string) {
+export async function copyPageImage(address: string, productName: string, adjust?: Adjust) {
   const { body, type } = await fetchPageImage(address);
-  return store(body, type, productName);
+  return store(body, type, productName, { adjust });
 }
 
 /** Downloads a photo from a shop page, with the checks above. */

@@ -15,7 +15,7 @@ The console for running Beauty Shelf: review products people send in, edit the c
 - The console holds **no service-role key**, only the public URL and key the app ships with. People sign in with their normal Beauty Shelf email and password.
 - Admins are rows in `public.admins`. Every read and write is an `admin_*` database function that checks this table itself, so the interface isn't what protects the data.
 - Suspending and deleting accounts need the service role, so they run in the `admin-users` Edge Function, which checks the caller first.
-- **Libraries stay private.** Products added manually reach an admin only when their owner sends them with `submit_personal_product`. Admins see totals for a person, never what's in their library, and not their display name. A submitted photo is readable while it waits for review. It becomes the catalogue photo only if its owner agreed to share it when they sent the product (`photo_shared`, D70).
+- **Libraries stay private.** Products added manually reach an admin only when their owner sends them with `submit_personal_product`. Admins see totals for a person, never what's in their library, and not their display name. A submitted photo is readable while it waits for review. It can become the catalogue photo unless its owner said no to sharing it when they sent the product (`photo_shared`, D70); products sent before the app asked count as not asked. After review, a catalogue product's page lists the photos people sent of it, so one without a photo can still get one.
 
 The migration, Edge Function and database tests live in the app repo (`supabase/`), so there is one migration history. See D22 in its `docs/DECISIONS.md`.
 

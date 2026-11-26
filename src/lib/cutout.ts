@@ -1,5 +1,6 @@
 import "server-only";
 import sharp from "sharp";
+import type { Adjust } from "@/lib/adjust";
 import { removeBackground } from "@/lib/segment";
 
 /**
@@ -27,11 +28,40 @@ export type Prepared = {
   method: "clear" | "plain" | "model" | "none";
   /** Degrees the product was turned to stand upright (0 when it already did). */
   straightened: number;
+  /** How tall the product itself is in the photo, in pixels: small means blurry on the shelf. */
+  productHeight: number;
 };
 
-export async function prepareCatalogImage(input: ArrayBuffer | Buffer): Promise<Prepared> {
-  const { data, info } = await sharp(Buffer.from(input as ArrayBuffer))
-    .rotate()
+/** The photo as sent, turned upright from its camera data, then by the admin, then cropped. */
+async function adjusted(input: ArrayBuffer | Buffer, adjust?: Adjust) {
+  let buffer = await sharp(Buffer.from(input as ArrayBuffer)).rotate().toBuffer();
+  if (adjust?.turn) buffer = await sharp(buffer).rotate(adjust.turn).toBuffer();
+  if (adjust?.crop) {
+    const { width = 0, height = 0 } = await sharp(buffer).metadata();
+    const left = Math.round(adjust.crop.x * width);
+    const top = Math.round(adjust.crop.y * height);
+    const box = {
+      left,
+      top,
+      width: Math.max(1, Math.min(width - left, Math.round(adjust.crop.w * width))),
+      height: Math.max(1, Math.min(height - top, Math.round(adjust.crop.h * height))),
+    };
+    buffer = await sharp(buffer).extract(box).toBuffer();
+  }
+  return buffer;
+}
+
+/** The turned photo, before any crop or cut-out, small enough to crop on and compare with. */
+export async function originalPreview(input: ArrayBuffer | Buffer, turn: Adjust["turn"]) {
+  const { data, info } = await sharp(await adjusted(input, { turn, crop: null }))
+    .resize({ width: 1000, height: 1000, fit: "inside", withoutEnlargement: true })
+    .jpeg({ quality: 82 })
+    .toBuffer({ resolveWithObject: true });
+  return { body: data, width: info.width, height: info.height };
+}
+
+export async function prepareCatalogImage(input: ArrayBuffer | Buffer, adjust?: Adjust): Promise<Prepared> {
+  const { data, info } = await sharp(await adjusted(input, adjust))
     .resize({ width: 2000, height: 2000, fit: "inside", withoutEnlargement: true })
     .ensureAlpha()
     .raw()
@@ -48,6 +78,7 @@ export async function prepareCatalogImage(input: ArrayBuffer | Buffer): Promise<
 
   let image = sharp(Buffer.from(px.buffer, px.byteOffset, px.byteLength), { raw: { width, height, channels: 4 } });
   let straightened = 0;
+  let productHeight = height;
   if (cutOut) {
     // A photo taken at a slight angle: stand the product upright. Prepared packshots are left alone.
     let rgba = { px, width, height };
@@ -64,6 +95,7 @@ export async function prepareCatalogImage(input: ArrayBuffer | Buffer): Promise<
     // the sides and top; none below, so its base meets the glass.
     const box = visibleBox(rgba.px, rgba.width, rgba.height);
     if (!box) throw new Error("nothing left after cutting out");
+    productHeight = box.height;
     const pad = Math.round(Math.max(box.width, box.height) * 0.02);
     const trimmed = await sharp(Buffer.from(rgba.px.buffer, rgba.px.byteOffset, rgba.px.byteLength), {
       raw: { width: rgba.width, height: rgba.height, channels: 4 },
@@ -77,7 +109,7 @@ export async function prepareCatalogImage(input: ArrayBuffer | Buffer): Promise<
     .resize({ height: MAX_HEIGHT, width: MAX_HEIGHT, fit: "inside", withoutEnlargement: true })
     .webp({ quality: 88, alphaQuality: 100 })
     .toBuffer();
-  return { body, type: "image/webp", cutOut, method, straightened };
+  return { body, type: "image/webp", cutOut, method, straightened, productHeight };
 }
 
 /**

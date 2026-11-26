@@ -32,6 +32,8 @@ export function ActionForm({
       ref={ref}
       className={className}
       onSubmit={(e) => {
+        // A form in a dialog portalled out of this one still bubbles here through React; not ours.
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         const data = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
         startTransition(() => formAction(data));
