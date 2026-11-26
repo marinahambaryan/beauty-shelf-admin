@@ -17,7 +17,7 @@ import { isShopLink, shopFromLink } from "@/lib/links";
 import { shopPagePhotos } from "@/lib/photo-sources";
 import { type PhotoResult, searchPhotos, searchShops, type ShopResult } from "@/lib/web-search";
 import { rpc, RpcError } from "@/lib/rpc";
-import type { Submission } from "@/lib/types";
+import type { Product, Submission } from "@/lib/types";
 import { attempt, field } from "./run";
 import type { ActionState } from "./state";
 
@@ -252,6 +252,42 @@ function shopLinks(form: FormData) {
     });
 }
 
+/** Shade or size, as chosen; otherwise "50 ml", "1.7 oz", "30 g" are sizes and the rest shades. */
+function kindOf(form: FormData, name: string, label: string) {
+  const chosen = field(form, name);
+  if (chosen === "shade" || chosen === "size") return chosen;
+  return /\d\s*(ml|l|g|kg|oz|fl\.? ?oz)\b/i.test(label) ? "size" : "shade";
+}
+
+/**
+ * A new shade or size on the catalogue product, for theirs. If the product's only version has
+ * no name, it's named first: a product can't offer an unnamed choice next to named ones (D2).
+ */
+async function addVariant(form: FormData) {
+  const productId = field(form, "product_id");
+  const label = field(form, "new_variant");
+  const existing = field(form, "existing_variant");
+  if (existing) {
+    const existingLabel = field(form, "existing_variant_label");
+    if (!existingLabel) throw new RpcError("Name the shade or size already in the catalogue, so people can tell them apart.");
+    // Saving a variant sets its barcode too, so keep the one it has.
+    const product = await rpc<Product | null>("admin_get_product", { p_id: productId });
+    await rpc("admin_save_variant", {
+      p_id: existing,
+      p_product_id: productId,
+      p_label: existingLabel,
+      p_kind: kindOf(form, "existing_variant_kind", existingLabel),
+      p_barcode: product?.variants.find((v) => v.id === existing)?.barcode ?? null,
+    });
+  }
+  return rpc<string>("admin_save_variant", {
+    p_id: null,
+    p_product_id: productId,
+    p_label: label,
+    p_kind: kindOf(form, "new_variant_kind", label),
+  });
+}
+
 /** Their shelf keeps showing their own photo as a Polaroid, not the catalogue photo (D63). */
 async function keepPolaroid(id: string, form: FormData) {
   if (form.get("keep_polaroid") === "on") await rpc("admin_keep_their_polaroid", { p_submission_id: id });
@@ -289,8 +325,7 @@ export async function approveSubmission(id: string, _: ActionState, form: FormDa
         p_category: field(form, "category"),
         p_description: null,
         p_variant_label: variant || null,
-        // "50 ml", "1.7 oz", "30 g" are sizes; anything else is a shade.
-        p_variant_kind: /\d\s*(ml|l|g|kg|oz|fl\.? ?oz)\b/i.test(variant) ? "size" : "shade",
+        p_variant_kind: kindOf(form, "variant_kind", variant),
         p_image_url: image,
       }),
     );
@@ -305,15 +340,20 @@ export async function approveSubmission(id: string, _: ActionState, form: FormDa
  * product can take their photo or an upload, if it has none or one is better. Links are added.
  */
 export async function linkSubmission(id: string, _: ActionState, form: FormData) {
-  const variantId = field(form, "variant");
-  if (!variantId) return { error: "Choose a shade or size." };
+  const chosen = field(form, "variant");
+  if (!chosen) return { error: "Choose a shade or size." };
+  if (chosen === "new" && !field(form, "new_variant")) return { error: "Name the new shade or size." };
   const result = await attempt("Linked", async () => {
     const s = await pending(id);
     const links = shopLinks(form);
     const name = field(form, "product_name") || s.name;
     const image = field(form, "photo") === "keep" ? null : await chosenImage(s, form, name);
     const productId = await withImage(image, async () => {
-      const product = await rpc<string>("admin_link_submission", { p_id: id, p_variant_id: variantId });
+      const variantId = chosen === "new" ? await addVariant(form) : chosen;
+      const product = await rpc<string>("admin_link_submission", { p_id: id, p_variant_id: variantId }).catch(async (e) => {
+        if (chosen === "new") await rpc("admin_delete_variant", { p_id: variantId }).catch(() => {});
+        throw e;
+      });
       if (image) await rpc("admin_set_product_image", { p_id: product, p_image_url: image, p_credit: null });
       return product;
     });

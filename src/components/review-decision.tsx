@@ -433,10 +433,7 @@ function NewForm({ p }: { p: ReviewDecisionProps }) {
               ))}
             </select>
           </label>
-          {p.variantLabel && (
-            <Text label="Shade or size" name="variant" defaultValue={p.variantLabel} maxLength={120}
-              hint="Empty it if the product comes in one version." />
-          )}
+          <ShadeOrSize initial={p.variantLabel} />
         </fieldset>
 
         <ShopLinksStep shop={shop} existing={[]} />
@@ -474,21 +471,8 @@ function LinkForm({ p, match }: { p: ReviewDecisionProps; match: Match }) {
         <input type="hidden" name="product_name" value={match.name} />
         <fieldset className="step">
           <legend>Their shade or size</legend>
-          {match.variants.length > 1 ? (
-            <label className="field">
-              <span className="visually-hidden">Shade or size</span>
-              <select name="variant" defaultValue={guess?.id}>
-                {match.variants.map((v) => (
-                  <option key={v.id} value={v.id}>{v.label ?? "No shade or size"}</option>
-                ))}
-              </select>
-            </label>
-          ) : (
-            <>
-              <input type="hidden" name="variant" value={guess?.id} />
-              <p className="aside">{guess?.label ?? "It comes in one version."}</p>
-            </>
-          )}
+          <input type="hidden" name="product_id" value={match.id} />
+          <VariantPicker variants={match.variants} guess={guess?.id} theirs={p.variantLabel} />
           <small>Their library entry becomes this catalogue product.</small>
         </fieldset>
 
@@ -679,6 +663,116 @@ function searchWords(brand: string, name: string, variant: string | null) {
   const n = name.trim();
   const named = b && !n.toLowerCase().startsWith(b.toLowerCase()) ? `${b} ${n}` : n;
   return [named, variant?.trim()].filter(Boolean).join(" ");
+}
+
+/** "50 ml", "1.7 oz", "30 g" are sizes; anything else is a shade. */
+const looksLikeSize = (label: string) => /\d\s*(ml|l|g|kg|oz|fl\.? ?oz)\b/i.test(label);
+
+/** Shade or size and which of the two it is, guessed from the words until it's chosen. */
+function LabelAndKind({ name, kindName, initial, label }: { name: string; kindName: string; initial: string; label: string }) {
+  const [value, setValue] = useState(initial);
+  const [kind, setKind] = useState<"shade" | "size" | null>(null);
+  const shown = kind ?? (looksLikeSize(value) ? "size" : "shade");
+  return (
+    <div className="label-kind">
+      <label className="field">
+        <span>{label}</span>
+        <input name={name} value={value} onChange={(e) => setValue(e.target.value)} maxLength={120} required />
+      </label>
+      <label className="field">
+        <span>It’s a</span>
+        <select name={kindName} value={shown} onChange={(e) => setKind(e.target.value as "shade" | "size")}>
+          <option value="shade">Shade</option>
+          <option value="size">Size</option>
+        </select>
+      </label>
+    </div>
+  );
+}
+
+/** A new product's shade or size: what they sent, or added here; none if it comes in one version. */
+function ShadeOrSize({ initial }: { initial: string | null }) {
+  const [open, setOpen] = useState(Boolean(initial));
+  if (!open) {
+    return (
+      <button type="button" className="text-button" onClick={() => setOpen(true)}>
+        Add a shade or size
+      </button>
+    );
+  }
+  return (
+    <div className="stack-sm">
+      <LabelAndKind name="variant" kindName="variant_kind" initial={initial ?? ""} label="Shade or size" />
+      <button type="button" className="text-button" onClick={() => setOpen(false)}>
+        It comes in one version
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Which of the catalogue product's shades or sizes theirs is, or a new one added here. A
+ * product with one unnamed version needs that one named first (D2).
+ */
+function VariantPicker({
+  variants,
+  guess,
+  theirs,
+}: {
+  variants: { id: string; label: string | null }[];
+  guess?: string;
+  theirs: string | null;
+}) {
+  const known = theirs && variants.some((v) => v.label?.toLowerCase() === theirs.toLowerCase());
+  // Their shade or size isn't one of these: start with adding it.
+  const [adding, setAdding] = useState(Boolean(theirs && !known && variants.some((v) => v.label)));
+  const unnamed = variants.length === 1 && !variants[0].label ? variants[0] : null;
+
+  if (adding) {
+    return (
+      <div className="stack-sm">
+        <input type="hidden" name="variant" value="new" />
+        <LabelAndKind name="new_variant" kindName="new_variant_kind" initial={theirs ?? ""} label="New shade or size" />
+        {unnamed && (
+          <>
+            <input type="hidden" name="existing_variant" value={unnamed.id} />
+            <LabelAndKind
+              name="existing_variant_label"
+              kindName="existing_variant_kind"
+              initial=""
+              label="And the one already in the catalogue is"
+            />
+            <small>It has no name yet. Name it so people can tell the two apart.</small>
+          </>
+        )}
+        <button type="button" className="text-button" onClick={() => setAdding(false)}>
+          {variants.length > 1 ? "Choose one of its shades or sizes" : "Use the one it has"}
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="stack-sm">
+      {variants.length > 1 ? (
+        <label className="field">
+          <span className="visually-hidden">Shade or size</span>
+          <select name="variant" defaultValue={guess}>
+            {variants.map((v) => (
+              <option key={v.id} value={v.id}>{v.label ?? "No shade or size"}</option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <>
+          <input type="hidden" name="variant" value={guess} />
+          <p className="aside">{variants[0]?.label ?? "It comes in one version."}</p>
+        </>
+      )}
+      <button type="button" className="text-button" onClick={() => setAdding(true)}>
+        Add a new shade or size
+      </button>
+    </div>
+  );
 }
 
 function ShopLinksStep({ shop, existing }: { shop: ShopLinksState; existing: string[] }) {
