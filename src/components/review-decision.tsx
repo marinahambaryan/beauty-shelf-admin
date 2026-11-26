@@ -116,7 +116,15 @@ export function ReviewDecision(p: ReviewDecisionProps) {
 type PhotoChoice = "theirs" | "upload" | "none" | "keep" | "link" | `page:${number}`;
 
 /** The photo chips, an upload field, and what stands on the shelf for the choice. */
-function usePhotoChoice(p: ReviewDecisionProps, initial: PhotoChoice) {
+/** The shop links this review will add: the page they came from, then any added here. */
+function useShopLinks(p: ReviewDecisionProps) {
+  return useState<Link[]>(
+    p.sourceUrl && isShopLink(p.sourceUrl) ? [{ url: p.sourceUrl, shop: shopFromLink(p.sourceUrl) }] : [],
+  );
+}
+type ShopLinksState = ReturnType<typeof useShopLinks>;
+
+function usePhotoChoice(p: ReviewDecisionProps, initial: PhotoChoice, shop: ShopLinksState) {
   const [choice, setChoice] = useState<PhotoChoice>(initial);
   const [file, setFile] = useState<File>();
   const [linkPhoto, setLinkPhoto] = useState<string>();
@@ -165,7 +173,7 @@ function usePhotoChoice(p: ReviewDecisionProps, initial: PhotoChoice) {
     />
   );
   const linkChip = <RadioChip value="link" choice={choice} onPick={setChoice}>From a link</RadioChip>;
-  const linkPicker = choice === "link" ? <LinkPhotos picked={linkPhoto} onPick={setLinkPhoto} /> : null;
+  const linkPicker = choice === "link" ? <LinkPhotos picked={linkPhoto} onPick={setLinkPhoto} shop={shop} /> : null;
   return { choice, setChoice, studio, uploadChip, fileInput, linkChip, linkPicker };
 }
 
@@ -173,11 +181,17 @@ function usePhotoChoice(p: ReviewDecisionProps, initial: PhotoChoice) {
  * A photo from any shop or brand page: paste the link, pick one of the photos found on it. The
  * page can go to Where to buy too. Using a shop's photo needs the brand's or shop's permission.
  */
-function LinkPhotos({ picked, onPick }: { picked?: string; onPick: (src: string) => void }) {
+function LinkPhotos({ picked, onPick, shop }: { picked?: string; onPick: (src: string) => void; shop: ShopLinksState }) {
   const [page, setPage] = useState("");
   const [found, setFound] = useState<{ page: string; photos: string[]; error: string | null }>();
   const [finding, startFinding] = useTransition();
-  const [addShop, setAddShop] = useState(true);
+  const [links, setLinks] = shop;
+  // The box shows whether the page is in Where to buy; ticking adds it there, unticking removes it.
+  const listed = Boolean(found && links.some((l) => l.url === found.page));
+  const setListed = (url: string, on: boolean) =>
+    setLinks((all) =>
+      on ? (all.some((l) => l.url === url) ? all : [...all, { url, shop: shopFromLink(url) }]) : all.filter((l) => l.url !== url),
+    );
 
   const find = () =>
     startFinding(async () => {
@@ -186,7 +200,10 @@ function LinkPhotos({ picked, onPick }: { picked?: string; onPick: (src: string)
       const result = await findPhotosOnPage(address);
       const full = /^https?:\/\//i.test(address) ? address : `https://${address}`;
       setFound({ page: full, ...result });
-      if (result.photos[0]) onPick(result.photos[0]);
+      if (result.photos[0]) {
+        onPick(result.photos[0]);
+        if (isShopLink(full)) setListed(full, true);
+      }
     });
 
   return (
@@ -235,15 +252,9 @@ function LinkPhotos({ picked, onPick }: { picked?: string; onPick: (src: string)
             <span>The brand or shop allows us to use this photo</span>
           </label>
           <label className="option">
-            <input type="checkbox" checked={addShop} onChange={(e) => setAddShop(e.target.checked)} />
+            <input type="checkbox" checked={listed} onChange={(e) => setListed(found.page, e.target.checked)} />
             <span>Add this page to Where to buy</span>
           </label>
-          {addShop && (
-            <>
-              <input type="hidden" name="link_url" value={found.page} />
-              <input type="hidden" name="link_shop" value={shopFromLink(found.page)} />
-            </>
-          )}
         </>
       )}
     </div>
@@ -271,7 +282,8 @@ function TheirPhotoNote({ p }: { p: ReviewDecisionProps }) {
 const canUseTheirs = (p: ReviewDecisionProps) => Boolean(p.ownPhoto && p.photoShared !== false);
 
 function NewForm({ p }: { p: ReviewDecisionProps }) {
-  const photo = usePhotoChoice(p, canUseTheirs(p) ? "theirs" : "none");
+  const shop = useShopLinks(p);
+  const photo = usePhotoChoice(p, canUseTheirs(p) ? "theirs" : "none", shop);
   const [category, setCategory] = useState(p.category);
   const { choice, setChoice } = photo;
 
@@ -341,7 +353,7 @@ function NewForm({ p }: { p: ReviewDecisionProps }) {
           )}
         </fieldset>
 
-        <ShopLinksStep p={p} existing={[]} />
+        <ShopLinksStep shop={shop} existing={[]} />
 
         <div className="step decide">
           <div className="actions">
@@ -356,7 +368,8 @@ function NewForm({ p }: { p: ReviewDecisionProps }) {
 }
 
 function LinkForm({ p, match }: { p: ReviewDecisionProps; match: Match }) {
-  const photo = usePhotoChoice(p, match.image ? "keep" : canUseTheirs(p) ? "theirs" : "none");
+  const shop = useShopLinks(p);
+  const photo = usePhotoChoice(p, match.image ? "keep" : canUseTheirs(p) ? "theirs" : "none", shop);
   const { choice, setChoice } = photo;
   // Their shade or size: the one with the same label, else the first.
   const guess =
@@ -414,7 +427,7 @@ function LinkForm({ p, match }: { p: ReviewDecisionProps; match: Match }) {
           </small>
         </fieldset>
 
-        <ShopLinksStep p={p} existing={match.shops} />
+        <ShopLinksStep shop={shop} existing={match.shops} />
 
         <div className="step decide">
           <div className="actions">
@@ -428,10 +441,8 @@ function LinkForm({ p, match }: { p: ReviewDecisionProps; match: Match }) {
   );
 }
 
-function ShopLinksStep({ p, existing }: { p: ReviewDecisionProps; existing: string[] }) {
-  const [links, setLinks] = useState<Link[]>(
-    p.sourceUrl && isShopLink(p.sourceUrl) ? [{ url: p.sourceUrl, shop: shopFromLink(p.sourceUrl) }] : [],
-  );
+function ShopLinksStep({ shop, existing }: { shop: ShopLinksState; existing: string[] }) {
+  const [links, setLinks] = shop;
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string>();
 
