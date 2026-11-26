@@ -30,7 +30,9 @@ const photoKey = (p: StudioPhoto) =>
   p.kind === "source"
     ? p.source.kind === "theirs"
       ? `theirs:${p.source.submissionId}`
-      : `page:${p.source.submissionId}:${p.source.index}`
+      : p.source.kind === "page"
+        ? `page:${p.source.submissionId}:${p.source.index}`
+        : `link:${p.source.address}`
     : p.kind === "upload"
       ? `upload:${p.file.name}:${p.file.size}:${p.file.lastModified}`
       : p.kind;

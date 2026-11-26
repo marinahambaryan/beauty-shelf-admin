@@ -123,22 +123,46 @@ export async function copyPageImage(address: string, productName: string, adjust
   return store(body, type, productName, { adjust });
 }
 
-/** Downloads a photo from a shop page, with the checks above. */
-export async function fetchPageImage(address: string) {
+/** Fetches a public https address, following at most three redirects and checking each hop. */
+async function followSafely(address: string, accept: string) {
   let url = new URL(address);
-  let response: Response | null = null;
   for (let hop = 0; hop < 4; hop++) {
     await assertPublic(url);
-    response = await fetch(url, {
+    const response = await fetch(url, {
       redirect: "manual",
       signal: AbortSignal.timeout(10_000),
-      headers: { accept: "image/webp,image/png,image/jpeg" },
+      headers: { accept, "user-agent": "Mozilla/5.0 (compatible; BeautyShelfAdmin/1.0)" },
     });
     const next = response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
-    if (!next) break;
+    if (!next) return { response, url };
     url = new URL(next, url);
-    response = null;
   }
+  return null;
+}
+
+/** Reads a response body, refusing more than `limit` bytes. */
+async function readCapped(response: Response, limit: number, tooBig: string) {
+  const reader = response.body?.getReader();
+  if (!reader) return null;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      throw new RpcError(tooBig);
+    }
+    chunks.push(value);
+  }
+  return chunks;
+}
+
+/** Downloads a photo from a shop page, with the checks above. */
+export async function fetchPageImage(address: string) {
+  const got = await followSafely(address, "image/webp,image/png,image/jpeg");
+  const response = got?.response;
   if (!response || !response.ok) throw new RpcError("That photo couldn't be downloaded. Upload it instead.");
 
   const type = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
@@ -146,20 +170,22 @@ export async function fetchPageImage(address: string) {
   if (Number(response.headers.get("content-length") ?? 0) > MAX_IMAGE_BYTES) {
     throw new RpcError("That photo is over 2 MB. Upload a smaller one.");
   }
-
-  const reader = response.body?.getReader();
-  if (!reader) throw new RpcError("That photo couldn't be downloaded. Upload it instead.");
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > MAX_IMAGE_BYTES) {
-      await reader.cancel();
-      throw new RpcError("That photo is over 2 MB. Upload a smaller one.");
-    }
-    chunks.push(value);
-  }
+  const chunks = await readCapped(response, MAX_IMAGE_BYTES, "That photo is over 2 MB. Upload a smaller one.");
+  if (!chunks) throw new RpcError("That photo couldn't be downloaded. Upload it instead.");
   return { body: new Blob(chunks as BlobPart[], { type }), type };
+}
+
+/** A shop page's HTML (at most 3 MB) and the address it ended up at, with the same checks. */
+export async function fetchPageHtml(address: string) {
+  let parsed: URL;
+  try {
+    parsed = new URL(address);
+  } catch {
+    throw new RpcError("That isn’t a full link. Paste the https:// address of the page.");
+  }
+  const got = await followSafely(parsed.href, "text/html,application/xhtml+xml");
+  if (!got?.response.ok) throw new RpcError("That page couldn't be opened. Check the link, or save the photo and upload it.");
+  const chunks = await readCapped(got.response, 3 * 1024 * 1024, "That page is too big to read.");
+  if (!chunks) throw new RpcError("That page couldn't be opened. Check the link, or save the photo and upload it.");
+  return { html: new TextDecoder().decode(Buffer.concat(chunks)), url: got.url };
 }

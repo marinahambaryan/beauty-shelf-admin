@@ -2,7 +2,7 @@
 # Runs the console on this Mac against the LOCAL Supabase stack. It never touches the hosted
 # project. Needs OrbStack or Docker running, and ../beauty-shelf next to this folder.
 #   1. starts the stack if needed and applies new migrations (existing data stays)
-#   2. serves the admin-users function
+#   2. serves the Edge Functions (admin-users; product-from-link finds photos on a page)
 #   3. points .env.local at the stack, adds a local admin and two products to review
 #   4. installs dependencies and starts the console on http://localhost:3100
 # Safe to re-run. Usage:  npm run dev:local
@@ -34,9 +34,9 @@ case "$API_URL" in
   *) fail "Expected a local API URL, got $API_URL." ;;
 esac
 
-step "Serving the admin-users function"
+step "Serving the Edge Functions (admin-users, and product-from-link for photos on a page)"
 FUNCTIONS_LOG="$ADMIN_DIR/.functions.log"
-npx supabase functions serve admin-users >"$FUNCTIONS_LOG" 2>&1 &
+npx supabase functions serve >"$FUNCTIONS_LOG" 2>&1 &
 FUNCTIONS_PID=$!
 trap 'kill "$FUNCTIONS_PID" 2>/dev/null || true' EXIT
 echo "Log: $FUNCTIONS_LOG"

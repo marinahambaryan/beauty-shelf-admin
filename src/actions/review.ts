@@ -14,6 +14,7 @@ import {
   uploadImage,
 } from "@/lib/images";
 import { isShopLink, shopFromLink } from "@/lib/links";
+import { shopPagePhotos } from "@/lib/photo-sources";
 import { rpc, RpcError } from "@/lib/rpc";
 import type { Submission } from "@/lib/types";
 import { attempt, field } from "./run";
@@ -51,8 +52,32 @@ function usablePhoto(s: Submission) {
 // Previews: the photo as it would stand on the shelf, before anything is stored.
 // ---------------------------------------------------------------------------------------------
 
-/** Where a photo comes from: what they sent with a submission, or a photo from its shop page. */
-export type PhotoSource = { kind: "theirs"; submissionId: string } | { kind: "page"; submissionId: string; index: number };
+/**
+ * Where a photo comes from: what they sent with a submission, a photo from the shop page they
+ * added it from, or a photo on any page the admin pasted a link to.
+ */
+export type PhotoSource =
+  | { kind: "theirs"; submissionId: string }
+  | { kind: "page"; submissionId: string; index: number }
+  | { kind: "link"; address: string };
+
+/** Fetching pages and photos for anyone would make this an open proxy: admins only. */
+async function requireAdmin() {
+  if (!(await rpc<boolean>("is_admin").catch(() => false))) throw new RpcError("Only admins can do this.");
+}
+
+/** The photos on a shop or brand page, to pick one for the catalogue. */
+export async function findPhotosOnPage(address: string): Promise<{ photos: string[]; error: string | null }> {
+  try {
+    await requireAdmin();
+    const url = /^https?:\/\//i.test(address.trim()) ? address.trim() : `https://${address.trim()}`;
+    if (!isShopLink(url)) return { photos: [], error: "That isn’t a full link. Paste the https:// address of the page." };
+    const { photos, error } = await shopPagePhotos(url);
+    return { photos: photos.map((p) => p.full), error };
+  } catch (e) {
+    return { photos: [], error: e instanceof RpcError ? e.message : "That page couldn't be read. Save the photo and upload it instead." };
+  }
+}
 
 export type Preview = {
   src?: string;
@@ -64,6 +89,11 @@ export type Preview = {
 export type Original = { src?: string; width?: number; height?: number; error?: string };
 
 async function load(source: PhotoSource) {
+  if (source.kind === "link") {
+    await requireAdmin();
+    if (!/^https:\/\//.test(source.address)) throw new RpcError("Only https photos can be used.");
+    return { ...(await fetchPageImage(source.address)), own: false };
+  }
   const s = await submission(source.submissionId);
   if (s.status === "rejected") throw new RpcError("This submission was rejected.");
   if (source.kind === "theirs") {
@@ -75,7 +105,8 @@ async function load(source: PhotoSource) {
   return { ...(await fetchPageImage(address)), own: false };
 }
 
-const sourceKey = (s: PhotoSource) => (s.kind === "theirs" ? `theirs:${s.submissionId}` : `page:${s.submissionId}:${s.index}`);
+const sourceKey = (s: PhotoSource) =>
+  s.kind === "theirs" ? `theirs:${s.submissionId}` : s.kind === "page" ? `page:${s.submissionId}:${s.index}` : `link:${s.address}`;
 
 /** Recent results, so switching back and forth doesn't redo the work. Per server process. */
 const cache = new Map<string, Preview | Original>();
@@ -159,6 +190,14 @@ async function chosenImage(s: Submission, form: FormData, name: string) {
     const path = await uploadImage(form, name, adjust);
     if (!path) throw new RpcError("Choose a photo to upload, or pick another option.");
     return path;
+  }
+  if (choice === "link") {
+    if (form.get("permission") !== "on") {
+      throw new RpcError("Tick that the brand or shop allows us to use this photo, or upload one instead.");
+    }
+    const address = field(form, "link_photo");
+    if (!/^https:\/\//.test(address)) throw new RpcError("Find the photos on a page and pick one, or choose another option.");
+    return copyPageImage(address, name, adjust);
   }
   if (choice.startsWith("page:")) {
     if (form.get("permission") !== "on") {

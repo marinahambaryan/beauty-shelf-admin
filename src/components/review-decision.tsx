@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { approveSubmission, linkSubmission, rejectSubmission, type PhotoSource } from "@/actions/review";
+import { approveSubmission, findPhotosOnPage, linkSubmission, rejectSubmission, type PhotoSource } from "@/actions/review";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { BrandField, LongText, Text } from "@/components/fields";
 import { PhotoStudio, type Neighbour, type StudioPhoto } from "@/components/photo-studio";
@@ -113,15 +113,17 @@ export function ReviewDecision(p: ReviewDecisionProps) {
   );
 }
 
-type PhotoChoice = "theirs" | "upload" | "none" | "keep" | `page:${number}`;
+type PhotoChoice = "theirs" | "upload" | "none" | "keep" | "link" | `page:${number}`;
 
 /** The photo chips, an upload field, and what stands on the shelf for the choice. */
 function usePhotoChoice(p: ReviewDecisionProps, initial: PhotoChoice) {
   const [choice, setChoice] = useState<PhotoChoice>(initial);
   const [file, setFile] = useState<File>();
+  const [linkPhoto, setLinkPhoto] = useState<string>();
   const fileRef = useRef<HTMLInputElement>(null);
   const studio = (existing?: string | null): StudioPhoto => {
     if (choice === "theirs") return { kind: "source", source: { kind: "theirs", submissionId: p.id } };
+    if (choice === "link") return linkPhoto ? { kind: "source", source: { kind: "link", address: linkPhoto } } : { kind: "none" };
     if (choice.startsWith("page:")) {
       const source: PhotoSource = { kind: "page", submissionId: p.id, index: Number(choice.slice(5)) };
       return { kind: "source", source };
@@ -162,7 +164,90 @@ function usePhotoChoice(p: ReviewDecisionProps, initial: PhotoChoice) {
       }}
     />
   );
-  return { choice, setChoice, studio, uploadChip, fileInput };
+  const linkChip = <RadioChip value="link" choice={choice} onPick={setChoice}>From a link</RadioChip>;
+  const linkPicker = choice === "link" ? <LinkPhotos picked={linkPhoto} onPick={setLinkPhoto} /> : null;
+  return { choice, setChoice, studio, uploadChip, fileInput, linkChip, linkPicker };
+}
+
+/**
+ * A photo from any shop or brand page: paste the link, pick one of the photos found on it. The
+ * page can go to Where to buy too. Using a shop's photo needs the brand's or shop's permission.
+ */
+function LinkPhotos({ picked, onPick }: { picked?: string; onPick: (src: string) => void }) {
+  const [page, setPage] = useState("");
+  const [found, setFound] = useState<{ page: string; photos: string[]; error: string | null }>();
+  const [finding, startFinding] = useTransition();
+  const [addShop, setAddShop] = useState(true);
+
+  const find = () =>
+    startFinding(async () => {
+      const address = page.trim();
+      if (!address) return;
+      const result = await findPhotosOnPage(address);
+      const full = /^https?:\/\//i.test(address) ? address : `https://${address}`;
+      setFound({ page: full, ...result });
+      if (result.photos[0]) onPick(result.photos[0]);
+    });
+
+  return (
+    <div className="link-photos">
+      <div className="inline-form">
+        <label className="field">
+          <span>Shop or brand page</span>
+          <input
+            type="url"
+            value={page}
+            placeholder="https://"
+            onChange={(e) => setPage(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                find();
+              }
+            }}
+          />
+        </label>
+        <button type="button" className="button button-secondary" onClick={find} disabled={finding}>
+          {finding ? "Finding…" : "Find photos"}
+        </button>
+      </div>
+      {found?.error && <small className="message-error-text">{found.error}</small>}
+      {found && found.photos.length > 0 && (
+        <>
+          <div className="page-photos" role="radiogroup" aria-label="Photos on the page">
+            {found.photos.map((src, i) => (
+              <label key={src} className="page-photo">
+                <input
+                  type="radio"
+                  name="link_photo"
+                  value={src}
+                  checked={picked === src}
+                  onChange={() => onPick(src)}
+                  aria-label={`Photo ${i + 1} on the page`}
+                />
+                {/* eslint-disable-next-line @next/next/no-img-element -- remote shop images, shown to choose from */}
+                <img src={src} alt="" referrerPolicy="no-referrer" loading="lazy" />
+              </label>
+            ))}
+          </div>
+          <label className="option">
+            <input type="checkbox" name="permission" />
+            <span>The brand or shop allows us to use this photo</span>
+          </label>
+          <label className="option">
+            <input type="checkbox" checked={addShop} onChange={(e) => setAddShop(e.target.checked)} />
+            <span>Add this page to Where to buy</span>
+          </label>
+          {addShop && (
+            <>
+              <input type="hidden" name="link_url" value={found.page} />
+              <input type="hidden" name="link_shop" value={shopFromLink(found.page)} />
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
 }
 
 function TheirPhotoNote({ p }: { p: ReviewDecisionProps }) {
@@ -206,9 +291,11 @@ function NewForm({ p }: { p: ReviewDecisionProps }) {
                 Shop photo
               </RadioChip>
             )}
+            {photo.linkChip}
             {photo.uploadChip}
             <RadioChip value="none" choice={choice} onPick={setChoice}>No photo yet</RadioChip>
           </div>
+          {photo.linkPicker}
           {choice.startsWith("page:") && (
             <>
               <div className="page-photos">
@@ -275,7 +362,7 @@ function LinkForm({ p, match }: { p: ReviewDecisionProps; match: Match }) {
   const guess =
     match.variants.find((v) => v.label && p.variantLabel && v.label.toLowerCase() === p.variantLabel.toLowerCase()) ??
     match.variants[0];
-  const adding = choice === "theirs" || choice === "upload";
+  const adding = choice === "theirs" || choice === "upload" || choice === "link";
 
   return (
     <ActionForm action={linkSubmission.bind(null, p.id)} className="decision">
@@ -314,9 +401,11 @@ function LinkForm({ p, match }: { p: ReviewDecisionProps; match: Match }) {
                 {match.image ? "Use their photo instead" : "Use their photo"}
               </RadioChip>
             )}
+            {photo.linkChip}
             {photo.uploadChip}
             {!match.image && <RadioChip value="none" choice={choice} onPick={setChoice}>Leave without a photo</RadioChip>}
           </div>
+          {photo.linkPicker}
           {photo.fileInput}
           <small>
             {match.image

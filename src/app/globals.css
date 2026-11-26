@@ -425,3 +425,5 @@ input[type="checkbox"] { accent-color: var(--ink); margin: 0; width: 18px; heigh
   .decision-preview { position: static; }
 }
 .decision > .message { flex-basis: 100%; }
+.link-photos { display: grid; gap: 12px; }
+.link-photos .page-photos { margin: 0; }
