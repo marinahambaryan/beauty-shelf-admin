@@ -185,6 +185,7 @@ export async function searchTheWeb(id: string, query?: string): Promise<WebFinds
   try {
     await requireAdmin();
     const s = await submission(id);
+    // Normally the words from the form as it is now; the submission as sent is the fallback.
     q = (query?.trim() || [s.brand_name, s.name, s.variant_label].filter(Boolean).join(" ")).slice(0, 200);
     const hit = searches.get(q);
     if (hit) return hit;

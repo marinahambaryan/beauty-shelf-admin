@@ -469,7 +469,7 @@ function LinkForm({ p, match }: { p: ReviewDecisionProps; match: Match }) {
           <small>Their library entry becomes this catalogue product.</small>
         </fieldset>
 
-        <WebSearch p={p} photo={photo} shop={shop} />
+        <WebSearch p={p} photo={photo} shop={shop} fixed={searchWords(match.brand, match.name, null)} />
         <fieldset className="step">
           <legend>Photo for the catalogue product</legend>
           <div className="chips" role="radiogroup" aria-label="Catalogue photo">
@@ -516,17 +516,44 @@ function WebSearch({
   p,
   photo,
   shop,
+  fixed,
 }: {
   p: ReviewDecisionProps;
   photo: ReturnType<typeof usePhotoChoice>;
   shop: ShopLinksState;
+  /** Search words that don't come from the form: the catalogue product being linked to. */
+  fixed?: string;
 }) {
   const [finds, setFinds] = useState<WebFinds>();
   const [query, setQuery] = useState("");
+  // Typed in the search box: then it's theirs, and changing the details no longer replaces it.
+  const [edited, setEdited] = useState(false);
   const [searching, startSearching] = useTransition();
   const [links, setLinks] = shop;
+  const box = useRef<HTMLFieldSetElement>(null);
 
-  const search = (q?: string) =>
+  /** The brand, name and shade or size as they are in the form now, not as they were sent. */
+  const fromForm = () => {
+    if (fixed) return fixed;
+    const form = box.current?.form;
+    const value = (name: string) => {
+      const el = form?.elements.namedItem(name);
+      return el instanceof HTMLInputElement ? el.value.trim() : "";
+    };
+    return searchWords(value("brand") || p.brand, value("name") || p.name, value("variant"));
+  };
+
+  // Keep the search box in step with the details while the admin hasn't typed in it.
+  useEffect(() => {
+    const form = box.current?.form;
+    if (!form || edited || !finds) return;
+    const update = () => setQuery(fromForm());
+    form.addEventListener("input", update);
+    return () => form.removeEventListener("input", update);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fromForm reads the form when called
+  }, [edited, finds]);
+
+  const search = (q: string) =>
     startSearching(async () => {
       const result = await searchTheWeb(p.id, q);
       setFinds(result);
@@ -537,11 +564,11 @@ function WebSearch({
     setLinks((all) => (listed(url) ? all.filter((l) => l.url !== url) : [...all, { url, shop: shopFromLink(url) }]));
 
   return (
-    <fieldset className="step web-search">
+    <fieldset className="step web-search" ref={box}>
       <legend>Find on the web</legend>
       {!finds ? (
         <div className="actions">
-          <button type="button" className="button button-secondary" onClick={() => search()} disabled={searching}>
+          <button type="button" className="button button-secondary" onClick={() => search(fromForm())} disabled={searching}>
             {searching ? "Searching…" : "Search for this product"}
           </button>
           <small>Shops selling it and photos of it.</small>
@@ -553,7 +580,10 @@ function WebSearch({
               <span>Search for</span>
               <input
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setEdited(true);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
                     e.preventDefault();
@@ -562,7 +592,7 @@ function WebSearch({
                 }}
               />
             </label>
-            <button type="button" className="button button-secondary" onClick={() => search(query)} disabled={searching}>
+            <button type="button" className="button button-secondary" onClick={() => search(edited ? query : fromForm())} disabled={searching}>
               {searching ? "Searching…" : "Search again"}
             </button>
           </div>
@@ -614,6 +644,17 @@ function WebSearch({
       )}
     </fieldset>
   );
+}
+
+/**
+ * What to search for: brand, name, and shade or size, since different brands sell products
+ * with the same name. The brand isn't repeated when the name already starts with it.
+ */
+function searchWords(brand: string, name: string, variant: string | null) {
+  const b = brand.trim();
+  const n = name.trim();
+  const named = b && !n.toLowerCase().startsWith(b.toLowerCase()) ? `${b} ${n}` : n;
+  return [named, variant?.trim()].filter(Boolean).join(" ");
 }
 
 function ShopLinksStep({ shop, existing }: { shop: ShopLinksState; existing: string[] }) {
