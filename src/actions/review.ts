@@ -252,6 +252,11 @@ function shopLinks(form: FormData) {
     });
 }
 
+/** Their shelf keeps showing their own photo as a Polaroid, not the catalogue photo (D63). */
+async function keepPolaroid(id: string, form: FormData) {
+  if (form.get("keep_polaroid") === "on") await rpc("admin_keep_their_polaroid", { p_submission_id: id });
+}
+
 async function saveLinks(productId: string, links: { url: string; shop: string }[]) {
   for (const link of links) {
     await rpc("admin_save_product_link", { p_id: null, p_product_id: productId, p_url: link.url, p_shop: link.shop });
@@ -290,6 +295,7 @@ export async function approveSubmission(id: string, _: ActionState, form: FormDa
       }),
     );
     await saveLinks(productId, links);
+    await keepPolaroid(id, form);
   });
   return finish(result, "approved");
 }
@@ -312,6 +318,7 @@ export async function linkSubmission(id: string, _: ActionState, form: FormData)
       return product;
     });
     await saveLinks(productId, links);
+    await keepPolaroid(id, form);
   });
   return finish(result, "linked");
 }

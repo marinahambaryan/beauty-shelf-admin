@@ -325,6 +325,23 @@ function LinkPhotos({
   );
 }
 
+/**
+ * When the catalogue gets a photo, their shelf shows it instead of their own (D63), unless
+ * this is ticked. Only for someone who sent a photo, and only when there'll be a catalogue one.
+ */
+function KeepPolaroid({ p, choice }: { p: ReviewDecisionProps; choice: PhotoChoice }) {
+  if (!p.ownPhoto || choice === "none") return null;
+  return (
+    <>
+      <label className="option">
+        <input type="checkbox" name="keep_polaroid" />
+        <span>Keep their photo as a Polaroid on their shelf</span>
+      </label>
+      <small>Everyone else sees the catalogue photo. They can switch on the product’s page.</small>
+    </>
+  );
+}
+
 function TheirPhotoNote({ p }: { p: ReviewDecisionProps }) {
   if (!p.ownPhoto) return null;
   return (
@@ -396,6 +413,7 @@ function NewForm({ p }: { p: ReviewDecisionProps }) {
             </>
           )}
           {photo.fileInput}
+          <KeepPolaroid p={p} choice={choice} />
         </fieldset>
 
         <fieldset className="step">
@@ -486,6 +504,7 @@ function LinkForm({ p, match }: { p: ReviewDecisionProps; match: Match }) {
           </div>
           {photo.linkPicker}
           {photo.fileInput}
+          <KeepPolaroid p={p} choice={choice} />
           <small>
             {match.image
               ? "Everyone who has it sees its photo. Replace it only if this one is better."
