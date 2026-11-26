@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, startTransition, useActionState, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { idle, type ActionState } from "@/actions/state";
 
@@ -20,18 +20,31 @@ export function ActionForm({
   className?: string;
   resetOnSave?: boolean;
 }) {
-  const [state, formAction] = useActionState(action, idle);
+  const [state, formAction, pending] = useActionState(action, idle);
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (resetOnSave && state.saved) ref.current?.reset();
   }, [state, resetOnSave]);
+  // Submitted by hand, not through <form action>: React resets a form after every form action,
+  // which wiped what you typed whenever the server said no. Now it resets only with resetOnSave.
   return (
-    <form ref={ref} action={formAction} className={className}>
-      {children}
+    <form
+      ref={ref}
+      className={className}
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
+        startTransition(() => formAction(data));
+      }}
+    >
+      <Pending.Provider value={pending}>{children}</Pending.Provider>
       <FormMessage state={state} />
     </form>
   );
 }
+
+/** Whether the surrounding ActionForm is saving (useFormStatus only sees <form action>). */
+const Pending = createContext(false);
 
 export function FormMessage({ state }: { state: ActionState }) {
   return (
@@ -49,8 +62,9 @@ export function SubmitButton({
   variant?: ButtonVariant;
 }) {
   const { pending } = useFormStatus();
+  const saving = useContext(Pending);
   return (
-    <button type="submit" className={`button button-${variant}`} disabled={pending}>
+    <button type="submit" className={`button button-${variant}`} disabled={pending || saving}>
       {children}
     </button>
   );

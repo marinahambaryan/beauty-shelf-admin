@@ -57,6 +57,9 @@ docker exec supabase_db_beauty-shelf psql -q -U postgres -d postgres \
 step "Installing dependencies"
 npm install --no-audit --no-fund
 
+step "Getting the background-removal model (once, about 180 MB)"
+npm run --silent cutout-model
+
 printf '\n\033[1;32m✓ Sign in at http://localhost:3100\033[0m\n'
 printf '  Email:     admin@beautyshelf.local\n  Password:  ShelfAdmin2026\n\n'
 npx next dev --port 3100

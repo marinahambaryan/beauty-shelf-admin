@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { copyPageImage, uploadImage } from "@/lib/images";
+import { shopFromLink } from "@/lib/links";
 import { OBF_CREDIT, OBF_IMAGES } from "@/lib/photo-sources";
 import { RpcError, rpc } from "@/lib/rpc";
 import { attempt, field } from "./run";
@@ -41,17 +42,6 @@ export async function choosePhoto(productId: string, productName: string, _: Act
   revalidatePath(`/products/${productId}`);
   revalidatePath("/products");
   return result;
-}
-
-/** "https://www.lookfantastic.com/p/x" → "Lookfantastic". */
-function shopFromLink(url: string) {
-  try {
-    const host = new URL(url).hostname.replace(/^www\./, "");
-    const name = host.split(".")[0] ?? host;
-    return name.charAt(0).toUpperCase() + name.slice(1);
-  } catch {
-    return "";
-  }
 }
 
 export async function saveLink(productId: string, linkId: string | null, _: ActionState, form: FormData): Promise<ActionState> {

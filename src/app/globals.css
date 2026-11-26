@@ -220,7 +220,10 @@ input[type="radio"] { accent-color: var(--ink); margin: 0; }
 /* Review and product pages */
 .review { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 56px; align-items: start; }
 .review > section:last-child { max-width: 560px; }
-.sent { position: sticky; top: 32px; display: grid; gap: 16px; }
+.sent { position: sticky; top: 32px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+/* Keep the photo picker inside the 260px column: grids and file inputs otherwise grow to their content. */
+.sent .image-choice, .sent .stack { grid-template-columns: minmax(0, 1fr); }
+.sent input[type="file"] { max-width: 100%; }
 dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; }
 dt { color: var(--ink-soft); }
 dd { overflow-wrap: anywhere; }
@@ -328,4 +331,58 @@ input[type="checkbox"] { accent-color: var(--ink); margin: 0; }
 @media (max-width: 800px) {
   .review-row { grid-template-columns: 36px minmax(0, 1fr); }
   .review-row > :last-child { grid-column: 2; }
+}
+
+/* Review: the decision (D70). Left, the product as it will stand on a shelf; right, the photo,
+   details, where to buy, and Add to catalogue or Reject. */
+.decision { display: flex; flex-wrap: wrap; gap: 56px; align-items: flex-start; margin-top: 32px; }
+.decision h2, .decision legend { font-size: 17px; line-height: 22px; font-weight: 600; margin-bottom: 12px; padding: 0; }
+.decision-preview { flex: 1 1 380px; min-width: 0; max-width: 480px; position: sticky; top: 32px; display: grid; gap: 16px; }
+.decision-form { flex: 1 1 420px; min-width: 0; max-width: 520px; display: grid; gap: 32px; }
+.decision-steps { display: grid; gap: 40px; }
+.decision-steps .step { display: grid; gap: 16px; min-width: 0; }
+.decision-steps .step > legend { float: left; width: 100%; margin-bottom: 0; }
+.decision-steps .step > legend + * { clear: both; }
+
+.preview-shelf {
+  height: 210px; display: flex; align-items: flex-end; justify-content: space-around; gap: 12px; padding: 0 16px;
+  border-bottom: 5px solid var(--glass); box-shadow: 0 5px 0 var(--glass-shadow);
+}
+.decision-preview > * { min-width: 0; }
+.stand { display: flex; align-items: flex-end; justify-content: center; flex: 0 1 auto; min-width: 0; }
+/* As in the app: the category sets the width, the photo its height, never taller than the shelf. */
+.stand img { width: 100%; height: auto; max-height: 100%; object-fit: contain; object-position: bottom; }
+.stand .bottle { height: 120px; width: auto; }
+.preview-status { min-height: 18px; color: var(--ink-soft); font-size: 13px; line-height: 18px; }
+.message-error-text { color: var(--danger); }
+.sent-photo { display: flex; gap: 14px; align-items: center; margin-top: 16px; }
+.sent-photo img { width: 56px; height: 70px; object-fit: cover; border-radius: var(--radius-sm); flex: none; }
+.sent-photo .aside { max-width: none; }
+.sent-photo a, .shop-rows small a { text-decoration: underline; text-underline-offset: 2px; }
+
+.decision .chips { flex-wrap: wrap; margin-bottom: 0; overflow: visible; }
+.decision .chip { cursor: pointer; position: relative; }
+.decision .chip input { position: absolute; opacity: 0; pointer-events: none; }
+.decision .chip-on { background: var(--ink); color: var(--ground); }
+.decision .chip:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; }
+.decision .option { display: inline-flex; gap: 8px; align-items: center; }
+input[type="checkbox"] { accent-color: var(--ink); margin: 0; width: 18px; height: 18px; }
+.decision input[type="file"] { max-width: 100%; }
+
+.shop-rows { margin-top: 0; }
+.shop-rows:empty { display: none; }
+.shop-rows .row { align-items: center; }
+.shop-rows .row > span { display: grid; min-width: 0; }
+.shop-name { font-weight: 500; }
+.shop-rows small a { color: var(--ink-soft); overflow-wrap: anywhere; }
+.decide { justify-items: start; gap: 12px !important; }
+
+.similar-block { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px 16px; }
+.similar-block summary { cursor: pointer; font-weight: 500; }
+.similar-block .similar { margin-top: 12px; }
+.similar-block .aside { margin-top: 8px; }
+.aside .hand { font-family: var(--hand); font-size: 20px; color: var(--ink-hand); }
+
+@media (max-width: 900px) {
+  .decision-preview { position: static; }
 }

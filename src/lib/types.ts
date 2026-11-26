@@ -22,6 +22,8 @@ export type SubmissionRow = {
   source_url: string | null;
   page_image_urls: string[] | null;
   barcode: string | null;
+  /** They agreed their own photo may become the catalogue photo (D70). */
+  photo_shared?: boolean;
 };
 
 export type SimilarProduct = {

@@ -1,24 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { approveSubmission, linkSubmission, rejectSubmission } from "@/actions/review";
+import { linkSubmission } from "@/actions/review";
 import { ActionForm, SubmitButton } from "@/components/form";
-import { ImageChoice } from "@/components/image-choice";
-import { BrandField, Category, LongText, ShadeOrSize, Text } from "@/components/fields";
 import { ProductImage } from "@/components/product-image";
-import { OnGlass } from "@/components/shelf";
+import { ReviewDecision } from "@/components/review-decision";
 import { catalogImageUrl, categoryLabel, formatDate } from "@/lib/format";
 import { rpc } from "@/lib/rpc";
 import { createClient } from "@/lib/supabase/server";
-import type { Brand, SimilarProduct, Submission } from "@/lib/types";
-
-const hostOf = (url: string) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
-};
+import type { Brand, Page, ProductRow, SimilarProduct, Submission } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Review product" };
 
@@ -49,6 +39,17 @@ function Similar({ submissionId, product }: { submissionId: string; product: Sim
   );
 }
 
+/** Two catalogue products with photos to stand either side of it, from the same category if we can. */
+async function neighbours(category: string, skip: string[]) {
+  const list = (c: string | null) =>
+    rpc<Page<ProductRow>>("admin_list_products", { p_query: null, p_category: c, p_status: "active", p_limit: 60, p_offset: 0 })
+      .then((p) => p.rows.filter((r) => r.image_url && !skip.includes(r.id)))
+      .catch(() => [] as ProductRow[]);
+  let rows = await list(category);
+  if (rows.length < 2) rows = [...rows, ...(await list(null)).filter((r) => !rows.some((x) => x.id === r.id))];
+  return rows.slice(0, 2).map((r) => ({ id: r.id, name: r.name, category: r.category, src: catalogImageUrl(r.image_url)! }));
+}
+
 export default async function ReviewProduct({ params }: PageProps<"/review/[id]">) {
   const { id } = await params;
   const s = await rpc<Submission | null>("admin_get_submission", { p_id: id });
@@ -61,91 +62,52 @@ export default async function ReviewProduct({ params }: PageProps<"/review/[id]"
     const { data } = await supabase.storage.from("product-photos").createSignedUrl(s.image_path, 600);
     photo = data?.signedUrl ?? null;
   }
-  const brands = pending ? await rpc<Brand[]>("admin_list_brands") : [];
-  const pagePhotos = s.page_image_urls ?? [];
-  const brandKnown = brands.some((b) => b.name.toLowerCase() === s.brand_name.toLowerCase());
 
   return (
     <>
       <p className="back"><Link href="/">Review</Link></p>
-      <div className="review">
-        <section className="sent">
-          <OnGlass src={photo} alt={`Photo of ${s.name}, sent by the person`} note={s.note} own name={s.name} />
-          <dl>
-            <dt>From</dt>
-            <dd><Link href={`/users/${s.submitter_id}`}>{s.submitted_by}</Link></dd>
-            <dt>Sent</dt>
-            <dd>{formatDate(s.created_at)}</dd>
-            <dt>Brand</dt>
-            <dd>{s.brand_name}{brands.length > 0 && !brandKnown ? " (new brand)" : ""}</dd>
-            {s.variant_label && (<><dt>Shade or size</dt><dd>{s.variant_label}</dd></>)}
-            {s.barcode && (<><dt>Barcode</dt><dd>{s.barcode}</dd></>)}
-            {s.source_url && (
-              <>
-                <dt>Link</dt>
-                <dd><a href={s.source_url} target="_blank" rel="noopener noreferrer">{hostOf(s.source_url)}</a></dd>
-              </>
-            )}
-          </dl>
-          {pending && s.source_url && (
-            <p className="aside">Added from a shop link. On their shelf it&rsquo;s a drawing until you approve it with an image.</p>
-          )}
-          {pending && photo && (
-            <p className="aside">Their photo is for reviewing only. It doesn&rsquo;t go into the catalogue.</p>
-          )}
-        </section>
+      <h1 className="title">{s.name}</h1>
+      <p className="lede">
+        {s.brand_name}, sent by <Link href={`/users/${s.submitter_id}`}>{s.submitted_by}</Link> on {formatDate(s.created_at)}
+        {s.barcode ? `. Barcode ${s.barcode}` : ""}
+      </p>
+      {s.note && <p className="aside">Their note: <span className="hand">{s.note}</span></p>}
 
-        <section>
-          <h1 className="title">{s.name}</h1>
-          {!pending && (
-            <p className="lede">
-              {s.status === "approved" ? "Approved" : "Rejected"} on {formatDate(s.reviewed_at)}
-              {s.reviewer ? ` by ${s.reviewer}` : ""}.{" "}
-              {s.product_id && <Link href={`/products/${s.product_id}`}>{s.product_name}</Link>}
-              {s.review_note && ` ${s.review_note}`}
-            </p>
-          )}
+      {!pending && (
+        <p className="lede">
+          {s.status === "approved" ? "Added to the catalogue" : "Rejected"} on {formatDate(s.reviewed_at)}
+          {s.reviewer ? ` by ${s.reviewer}` : ""}.{" "}
+          {s.product_id && <Link href={`/products/${s.product_id}`}>{s.product_name}</Link>}
+          {s.review_note && ` ${s.review_note}`}
+        </p>
+      )}
 
-          {pending && (
-            <>
-              {s.similar.length > 0 && (
-                <div className="block">
-                  <h2>Already in the catalogue?</h2>
-                  <ul className="similar">
-                    {s.similar.map((p) => <Similar key={p.id} submissionId={s.id} product={p} />)}
-                  </ul>
-                  <p className="aside">Shade or size missing? Add it on the product&rsquo;s page, then link to it here.</p>
-                </div>
-              )}
-
-              <div className="block">
-                <h2>Add to catalogue</h2>
-                <ActionForm action={approveSubmission.bind(null, s.id)} className="stack">
-                  <BrandField brands={brands} defaultValue={s.brand_name} />
-                  <Text label="Name" name="name" defaultValue={s.name} required maxLength={200} />
-                  <Category defaultValue={s.category} />
-                  <LongText label="Description" name="description" maxLength={2000}
-                    hint="Say what it is, not what it does: “Face oil.”" />
-                  <Text label="Shade or size" name="variant" defaultValue={s.variant_label ?? ""} maxLength={120}
-                    hint="Leave empty if it comes in one version." />
-                  <ShadeOrSize />
-                  <ImageChoice pagePhotos={pagePhotos} name={s.name} />
-                  <SubmitButton>Add to catalogue</SubmitButton>
-                </ActionForm>
-              </div>
-
-              <div className="block">
-                <h2>Reject</h2>
-                <ActionForm action={rejectSubmission.bind(null, s.id)} className="stack">
-                  <LongText label="Reason" name="reason" maxLength={500}
-                    hint="Optional. Write it for the person who sent this." />
-                  <SubmitButton variant="secondary">Reject</SubmitButton>
-                </ActionForm>
-              </div>
-            </>
-          )}
-        </section>
-      </div>
+      {pending && (
+        <ReviewDecision
+          id={s.id}
+          name={s.name}
+          brand={s.brand_name}
+          category={s.category}
+          variantLabel={s.variant_label}
+          ownPhoto={photo}
+          photoShared={Boolean(s.photo_shared)}
+          pagePhotos={s.page_image_urls ?? []}
+          sourceUrl={s.source_url}
+          neighbours={await neighbours(s.category, s.similar.map((x) => x.id))}
+          brands={await rpc<Brand[]>("admin_list_brands")}
+          similar={
+            s.similar.length > 0 ? (
+              <details className="similar-block">
+                <summary>Already in the catalogue? {s.similar.length === 1 ? "1 similar product" : `${s.similar.length} similar products`}</summary>
+                <ul className="similar">
+                  {s.similar.map((p) => <Similar key={p.id} submissionId={s.id} product={p} />)}
+                </ul>
+                <p className="aside">Link it to one of these instead of adding it again.</p>
+              </details>
+            ) : undefined
+          }
+        />
+      )}
     </>
   );
 }

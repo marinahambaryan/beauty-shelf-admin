@@ -46,7 +46,8 @@ export default async function Review({ searchParams }: PageProps<"/">) {
       <PageTitle>Review</PageTitle>
       <p className="lede">
         {overview.pending === 1 ? "1 product is" : `${overview.pending} products are`} waiting.
-        The catalogue has {overview.products} products, and {overview.people} people use Beauty Shelf.
+        The catalogue has {overview.products === 1 ? "1 product" : `${overview.products} products`}, and{" "}
+        {overview.people === 1 ? "1 person uses" : `${overview.people} people use`} Beauty Shelf.
       </p>
       {done && <p className="message" role="status">{done}</p>}
 
