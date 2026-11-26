@@ -326,18 +326,23 @@ function LinkPhotos({
 }
 
 /**
- * When the catalogue gets a photo, their shelf shows it instead of their own (D63), unless
- * this is ticked. Only for someone who sent a photo, and only when there'll be a catalogue one.
+ * When the catalogue has a photo, their shelf shows it instead of their own (D63), unless this
+ * is ticked. For anyone who sent a photo, whether or not they agreed to share it: it stays on
+ * their own shelf. With no catalogue photo yet it still counts, for when one is added later.
  */
 function KeepPolaroid({ p, choice }: { p: ReviewDecisionProps; choice: PhotoChoice }) {
-  if (!p.ownPhoto || choice === "none") return null;
+  if (!p.ownPhoto) return null;
   return (
     <>
       <label className="option">
         <input type="checkbox" name="keep_polaroid" />
         <span>Keep their photo as a Polaroid on their shelf</span>
       </label>
-      <small>Everyone else sees the catalogue photo. They can switch on the product’s page.</small>
+      <small>
+        {choice === "none"
+          ? "It has no catalogue photo yet, so they see their Polaroid anyway. Ticked, they keep it when one is added."
+          : "Everyone else sees the catalogue photo. They can switch on the product’s page."}
+      </small>
     </>
   );
 }
