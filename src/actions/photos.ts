@@ -10,8 +10,8 @@ import type { ActionState } from "./state";
 
 /**
  * Replaces a catalogue product's photo (D44) with one picked on its admin page: an Open Beauty
- * Facts photo (kept with its CC BY-SA credit), a photo from a shop page (only with permission;
- * no credit) or an upload (no credit). We always store our own copy.
+ * Facts photo (kept with its CC BY-SA credit), a photo from a shop page (no credit) or an
+ * upload (no credit). We always store our own copy.
  */
 export async function choosePhoto(productId: string, productName: string, _: ActionState, form: FormData): Promise<ActionState> {
   const result = await attempt("Photo changed", async () => {
@@ -29,9 +29,6 @@ export async function choosePhoto(productId: string, productName: string, _: Act
       });
       credit = OBF_CREDIT;
     } else if (choice.startsWith("page|")) {
-      if (form.get("permission") !== "on") {
-        throw new RpcError("Tick that the brand or shop allows us to use this photo, or upload one instead.");
-      }
       path = await copyPageImage(choice.slice(5), productName);
     } else {
       path = await uploadImage(form, productName);

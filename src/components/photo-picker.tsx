@@ -23,7 +23,7 @@ function Grid({ photos, kind, name }: { photos: Photo[]; kind: "obf" | "page"; n
 
 /**
  * Choosing a catalogue photo (D44): Open Beauty Facts photos for the product's barcodes, photos
- * from a shop page the admin pastes (only with permission), or an upload. Plain radios and a GET
+ * from a shop page the admin pastes, or an upload. Plain radios and a GET
  * form for the shop page, so it all works before the page hydrates.
  */
 export function PhotoPicker({
@@ -56,15 +56,6 @@ export function PhotoPicker({
           <>
             <span className="option-title">From {page.host}</span>
             {page.error ? <p className="aside">{page.error}</p> : <Grid photos={page.photos} kind="page" name={name} />}
-            {page.photos.length > 0 && (
-              <>
-                <label className="option">
-                  <input type="checkbox" name="permission" />
-                  <span>The brand or shop allows us to use this photo</span>
-                </label>
-                <small>Shop photos belong to the brand. Use one only with permission.</small>
-              </>
-            )}
           </>
         )}
 

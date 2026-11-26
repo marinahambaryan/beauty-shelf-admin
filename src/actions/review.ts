@@ -178,9 +178,9 @@ export async function originalUpload(form: FormData): Promise<Original> {
 // ---------------------------------------------------------------------------------------------
 
 /**
- * The catalogue image: their own photo (unless they said no), a photo from the shop page (only
- * with the brand's permission), an upload, or none. Every one is cut out, with the same turn
- * and crop as the preview.
+ * The catalogue image: their own photo (unless they said no), a photo from their shop page or
+ * any page linked here, an upload, or none. Every one is cut out, with the same turn and crop
+ * as the preview.
  */
 async function chosenImage(s: Submission, form: FormData, name: string) {
   const choice = field(form, "photo");
@@ -192,17 +192,11 @@ async function chosenImage(s: Submission, form: FormData, name: string) {
     return path;
   }
   if (choice === "link") {
-    if (form.get("permission") !== "on") {
-      throw new RpcError("Tick that the brand or shop allows us to use this photo, or upload one instead.");
-    }
     const address = field(form, "link_photo");
     if (!/^https:\/\//.test(address)) throw new RpcError("Find the photos on a page and pick one, or choose another option.");
     return copyPageImage(address, name, adjust);
   }
   if (choice.startsWith("page:")) {
-    if (form.get("permission") !== "on") {
-      throw new RpcError("Tick that the brand or shop allows us to use this photo, or upload one instead.");
-    }
     const address = s.page_image_urls?.[Number(choice.slice(5))];
     if (!address) throw new RpcError("That photo is no longer on this submission.");
     return copyPageImage(address, name, adjust);

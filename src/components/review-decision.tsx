@@ -179,7 +179,7 @@ function usePhotoChoice(p: ReviewDecisionProps, initial: PhotoChoice, shop: Shop
 
 /**
  * A photo from any shop or brand page: paste the link, pick one of the photos found on it. The
- * page can go to Where to buy too. Using a shop's photo needs the brand's or shop's permission.
+ * page can go to Where to buy too.
  */
 function LinkPhotos({ picked, onPick, shop }: { picked?: string; onPick: (src: string) => void; shop: ShopLinksState }) {
   const [page, setPage] = useState("");
@@ -247,10 +247,6 @@ function LinkPhotos({ picked, onPick, shop }: { picked?: string; onPick: (src: s
               </label>
             ))}
           </div>
-          <label className="option">
-            <input type="checkbox" name="permission" />
-            <span>The brand or shop allows us to use this photo</span>
-          </label>
           <label className="option">
             <input type="checkbox" checked={listed} onChange={(e) => setListed(found.page, e.target.checked)} />
             <span>Add this page to Where to buy</span>
@@ -326,10 +322,6 @@ function NewForm({ p }: { p: ReviewDecisionProps }) {
                   </label>
                 ))}
               </div>
-              <label className="option">
-                <input type="checkbox" name="permission" />
-                <span>The brand or shop allows us to use this photo</span>
-              </label>
             </>
           )}
           {photo.fileInput}
