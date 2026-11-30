@@ -12,7 +12,7 @@ import {
   type WebFinds,
 } from "@/actions/review";
 import { ActionForm, SubmitButton } from "@/components/form";
-import { BrandField, LongText, Text } from "@/components/fields";
+import { BrandField, LongText, ShadeAndSize, splitVariant, Text } from "@/components/fields";
 import { PhotoStudio, type Neighbour, type StudioPhoto } from "@/components/photo-studio";
 import { ProductImage } from "@/components/product-image";
 import { categoryLabel, CATEGORIES } from "@/lib/format";
@@ -665,32 +665,7 @@ function searchWords(brand: string, name: string, variant: string | null) {
   return [named, variant?.trim()].filter(Boolean).join(" ");
 }
 
-/** "50 ml", "1.7 oz", "30 g" are sizes; anything else is a shade. */
-const looksLikeSize = (label: string) => /\d\s*(ml|l|g|kg|oz|fl\.? ?oz)\b/i.test(label);
-
-/** Shade or size and which of the two it is, guessed from the words until it's chosen. */
-function LabelAndKind({ name, kindName, initial, label }: { name: string; kindName: string; initial: string; label: string }) {
-  const [value, setValue] = useState(initial);
-  const [kind, setKind] = useState<"shade" | "size" | null>(null);
-  const shown = kind ?? (looksLikeSize(value) ? "size" : "shade");
-  return (
-    <div className="label-kind">
-      <label className="field">
-        <span>{label}</span>
-        <input name={name} value={value} onChange={(e) => setValue(e.target.value)} maxLength={120} required />
-      </label>
-      <label className="field">
-        <span>It’s a</span>
-        <select name={kindName} value={shown} onChange={(e) => setKind(e.target.value as "shade" | "size")}>
-          <option value="shade">Shade</option>
-          <option value="size">Size</option>
-        </select>
-      </label>
-    </div>
-  );
-}
-
-/** A new product's shade or size: what they sent, or added here; none if it comes in one version. */
+/** A new product's shade and size: what they sent, or added here; none if it comes in one version. */
 function ShadeOrSize({ initial }: { initial: string | null }) {
   const [open, setOpen] = useState(Boolean(initial));
   if (!open) {
@@ -702,7 +677,7 @@ function ShadeOrSize({ initial }: { initial: string | null }) {
   }
   return (
     <div className="stack-sm">
-      <LabelAndKind name="variant" kindName="variant_kind" initial={initial ?? ""} label="Shade or size" />
+      <ShadeAndSize prefix="variant_" {...splitVariant(initial)} />
       <button type="button" className="text-button" onClick={() => setOpen(false)}>
         It comes in one version
       </button>
@@ -732,15 +707,14 @@ function VariantPicker({
     return (
       <div className="stack-sm">
         <input type="hidden" name="variant" value="new" />
-        <LabelAndKind name="new_variant" kindName="new_variant_kind" initial={theirs ?? ""} label="New shade or size" />
+        <ShadeAndSize prefix="new_variant_" {...splitVariant(theirs)} shadeLabel="New shade" sizeLabel="New size" />
         {unnamed && (
           <>
             <input type="hidden" name="existing_variant" value={unnamed.id} />
-            <LabelAndKind
-              name="existing_variant_label"
-              kindName="existing_variant_kind"
-              initial=""
-              label="And the one already in the catalogue is"
+            <ShadeAndSize
+              prefix="existing_variant_"
+              shadeLabel="The one already in the catalogue: shade"
+              sizeLabel="And size"
             />
             <small>It has no name yet. Name it so people can tell the two apart.</small>
           </>

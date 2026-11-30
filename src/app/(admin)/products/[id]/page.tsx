@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { clearProductImage, deleteVariant, saveVariant, setProductStatus } from "@/actions/catalog";
 import { ActionButton, ActionForm, ConfirmButton, SubmitButton } from "@/components/form";
-import { ShadeOrSize, Text } from "@/components/fields";
+import { ShadeAndSize, splitVariant, Text } from "@/components/fields";
 import { ProductForm } from "@/components/product-form";
 import { PhotoPicker } from "@/components/photo-picker";
 import { OnGlass } from "@/components/shelf";
@@ -18,6 +18,12 @@ import type { Brand, Product, SentPhoto, Variant } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Product" };
 
+/** Its shade and size; one saved before they were separate is split from its label. */
+function shadeAndSize(v: Variant) {
+  if (v.shade_name || v.size_label) return { shade: v.shade_name, size: v.size_label };
+  return splitVariant(v.label);
+}
+
 function VariantRow({ productId, variant, canDelete }: { productId: string; variant: Variant; canDelete: boolean }) {
   const name = variant.label ?? "This product has no shade or size";
   const held = variant.in_libraries === 1 ? "In 1 library" : `In ${variant.in_libraries} libraries`;
@@ -28,8 +34,7 @@ function VariantRow({ productId, variant, canDelete }: { productId: string; vari
         <small>{held}</small>
       </summary>
       <ActionForm action={saveVariant.bind(null, productId, variant.id)} className="stack">
-        <Text label="Shade or size" name="label" defaultValue={variant.label ?? ""} maxLength={120} />
-        <ShadeOrSize defaultValue={variant.size_label ? "size" : "shade"} />
+        <ShadeAndSize {...shadeAndSize(variant)} />
         <Text label="Barcode" name="barcode" defaultValue={variant.barcode ?? ""} inputMode="numeric" />
         <div className="actions">
           <SubmitButton variant="secondary">Save changes</SubmitButton>
@@ -144,8 +149,8 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
               <p className="aside">To add shades or sizes, name the entry above first, so people can tell them apart.</p>
             ) : (
               <ActionForm action={saveVariant.bind(null, id, null)} className="stack add-variant" resetOnSave>
-                <Text label="Add a shade or size" name="label" required maxLength={120} />
-                <ShadeOrSize />
+                <p className="aside">Add a shade or size. Fill in one or both.</p>
+                <ShadeAndSize />
                 <Text label="Barcode" name="barcode" inputMode="numeric" hint="Optional. 8 to 14 digits." />
                 <SubmitButton variant="secondary">Add</SubmitButton>
               </ActionForm>

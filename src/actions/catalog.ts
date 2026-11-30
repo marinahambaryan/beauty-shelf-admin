@@ -46,12 +46,16 @@ export async function saveVariant(
   _: ActionState,
   form: FormData,
 ): Promise<ActionState> {
+  const shade = field(form, "shade");
+  const size = field(form, "size");
+  if (!variantId && !shade && !size) return { error: "Add a shade, a size or both." };
   const result = await attempt("Saved", () =>
     rpc("admin_save_variant", {
       p_id: variantId,
       p_product_id: productId,
-      p_label: field(form, "label") || null,
-      p_kind: field(form, "kind") || "shade",
+      p_label: null,
+      p_shade_name: shade || null,
+      p_size_label: size || null,
       p_barcode: field(form, "barcode") || null,
     }),
   );

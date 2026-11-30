@@ -441,6 +441,7 @@ input[type="checkbox"] { accent-color: var(--ink); margin: 0; width: 18px; heigh
 .text-button[aria-pressed="true"] { text-decoration: none; font-weight: 600; }
 
 /* Shade or size on review: the name, and whether it's a shade or a size. */
+.shade-size { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; width: 100%; }
 .label-kind { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: 12px; align-items: end; }
 .stack-sm { display: grid; gap: 10px; justify-items: start; }
 .stack-sm > .label-kind { justify-self: stretch; }

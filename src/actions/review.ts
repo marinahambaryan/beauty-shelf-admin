@@ -252,12 +252,12 @@ function shopLinks(form: FormData) {
     });
 }
 
-/** Shade or size, as chosen; otherwise "50 ml", "1.7 oz", "30 g" are sizes and the rest shades. */
-function kindOf(form: FormData, name: string, label: string) {
-  const chosen = field(form, name);
-  if (chosen === "shade" || chosen === "size") return chosen;
-  return /\d\s*(ml|l|g|kg|oz|fl\.? ?oz)\b/i.test(label) ? "size" : "shade";
+/** The shade and size typed under a prefix, each null when left empty. */
+function shadeAndSize(form: FormData, prefix: string) {
+  return { p_shade_name: field(form, `${prefix}shade`) || null, p_size_label: field(form, `${prefix}size`) || null };
 }
+
+const named = (v: { p_shade_name: string | null; p_size_label: string | null }) => Boolean(v.p_shade_name || v.p_size_label);
 
 /**
  * A new shade or size on the catalogue product, for theirs. If the product's only version has
@@ -265,26 +265,24 @@ function kindOf(form: FormData, name: string, label: string) {
  */
 async function addVariant(form: FormData) {
   const productId = field(form, "product_id");
-  const label = field(form, "new_variant");
+  const added = shadeAndSize(form, "new_variant_");
   const existing = field(form, "existing_variant");
   if (existing) {
-    const existingLabel = field(form, "existing_variant_label");
-    if (!existingLabel) throw new RpcError("Name the shade or size already in the catalogue, so people can tell them apart.");
+    const existingNamed = shadeAndSize(form, "existing_variant_");
+    if (!named(existingNamed)) throw new RpcError("Name the shade or size already in the catalogue, so people can tell them apart.");
     // Saving a variant sets its barcode too, so keep the one it has.
     const product = await rpc<Product | null>("admin_get_product", { p_id: productId });
     await rpc("admin_save_variant", {
       p_id: existing,
       p_product_id: productId,
-      p_label: existingLabel,
-      p_kind: kindOf(form, "existing_variant_kind", existingLabel),
+      ...existingNamed,
       p_barcode: product?.variants.find((v) => v.id === existing)?.barcode ?? null,
     });
   }
   return rpc<string>("admin_save_variant", {
     p_id: null,
     p_product_id: productId,
-    p_label: label,
-    p_kind: kindOf(form, "new_variant_kind", label),
+    ...added,
   });
 }
 
@@ -315,7 +313,7 @@ export async function approveSubmission(id: string, _: ActionState, form: FormDa
     const name = field(form, "name");
     // Check the links before anything is stored, so a typo doesn't leave a half-done approval.
     const links = shopLinks(form);
-    const variant = field(form, "variant");
+    const variant = shadeAndSize(form, "variant_");
     const image = await chosenImage(s, form, name);
     const productId = await withImage(image, () =>
       rpc<string>("admin_approve_submission", {
@@ -324,8 +322,7 @@ export async function approveSubmission(id: string, _: ActionState, form: FormDa
         p_name: name,
         p_category: field(form, "category"),
         p_description: null,
-        p_variant_label: variant || null,
-        p_variant_kind: kindOf(form, "variant_kind", variant),
+        ...variant,
         p_image_url: image,
       }),
     );
@@ -342,7 +339,7 @@ export async function approveSubmission(id: string, _: ActionState, form: FormDa
 export async function linkSubmission(id: string, _: ActionState, form: FormData) {
   const chosen = field(form, "variant");
   if (!chosen) return { error: "Choose a shade or size." };
-  if (chosen === "new" && !field(form, "new_variant")) return { error: "Name the new shade or size." };
+  if (chosen === "new" && !named(shadeAndSize(form, "new_variant_"))) return { error: "Add the new shade, size or both." };
   const result = await attempt("Linked", async () => {
     const s = await pending(id);
     const links = shopLinks(form);
