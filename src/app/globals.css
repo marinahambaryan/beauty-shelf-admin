@@ -316,6 +316,17 @@ input[type="checkbox"] { accent-color: var(--ink); margin: 0; }
 .similar .thumb { width: 32px; padding: 0; display: flex; align-items: center; justify-content: center; }
 .similar .thumb img, .similar .thumb .bottle { height: 40px; width: 32px; object-fit: contain; }
 
+/* Recently added (D81) */
+.recent-row { grid-template-columns: 48px minmax(0, 1fr) auto; }
+.recent-row .thumb { width: 48px; }
+.recent-row .thumb img, .recent-row .thumb .bottle { height: 56px; width: 48px; }
+.recent-meta { color: var(--ink-soft); margin: 2px 0; }
+.flags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.flag { font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 10px; background: var(--danger-wash); color: var(--danger); }
+.flag a { color: inherit; }
+.flag-quiet { background: var(--chip); color: var(--ink); }
+.recent-actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: flex-end; }
+
 /* Reviews (moderation) */
 .reviews { max-width: 820px; }
 .review-row {

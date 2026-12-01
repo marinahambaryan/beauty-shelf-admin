@@ -134,3 +134,25 @@ export type SentPhoto = {
   photo_shared: boolean | null;
   reviewed_at: string | null;
 };
+
+/** A product someone added straight to the catalogue (D81), for "Recently added". */
+export type RecentlyAdded = {
+  submission_id: string;
+  product_id: string;
+  brand_name: string;
+  name: string;
+  category: string;
+  variant_label: string | null;
+  image_url: string | null;
+  catalog_status: "active" | "archived";
+  /** False when it joined a product that was already there (a new shade or size, or the same one). */
+  new_product: boolean;
+  created_at: string;
+  added_by: string | null;
+  /** They agreed their own photo may be used: offered on the product page. */
+  has_their_photo: boolean;
+  open_reports: number;
+  /** An older product of the same brand with a close name. */
+  duplicate_id: string | null;
+  duplicate_name: string | null;
+};
