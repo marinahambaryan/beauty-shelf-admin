@@ -155,4 +155,6 @@ export type RecentlyAdded = {
   /** An older product of the same brand with a close name. */
   duplicate_id: string | null;
   duplicate_name: string | null;
+  /** Added with only a product type for a name ("toner"), and not renamed since (D82). */
+  short_name: boolean;
 };

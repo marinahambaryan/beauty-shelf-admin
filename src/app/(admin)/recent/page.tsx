@@ -24,8 +24,8 @@ export default async function Recent({ searchParams }: PageProps<"/recent">) {
     <>
       <PageTitle>Recently added</PageTitle>
       <p className="lede">
-        Products people put straight into the catalogue, newest first. Check them after, not before: fix the details,
-        add a photo, merge a duplicate or take it out.
+        Products people put straight into the catalogue, newest first. Check them after, not before: fix the details
+        (a short name like “toner” is flagged), add a photo, merge a duplicate or take it out.
       </p>
 
       {rows.length > 0 ? (
@@ -47,6 +47,7 @@ export default async function Recent({ searchParams }: PageProps<"/recent">) {
                   </small>
                   <div className="flags">
                     {archived && <span className="flag flag-quiet">Removed</span>}
+                    {r.short_name && !archived && <span className="flag">Short name: add the full one</span>}
                     {!r.image_url && <span className="flag flag-quiet">{r.has_their_photo ? "No photo · theirs offered" : "No photo"}</span>}
                     {r.duplicate_id && !archived && (
                       <span className="flag">
