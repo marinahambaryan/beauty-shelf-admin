@@ -98,12 +98,15 @@ export function ConfirmButton({
   body,
   action,
   typeToConfirm,
+  children,
 }: {
   label: string;
   title: string;
   body: string;
   action: FormAction;
   typeToConfirm?: string;
+  /** Extra fields sent with the confirmation, such as a choice. */
+  children?: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [state, formAction] = useActionState(action, idle);
@@ -123,6 +126,7 @@ export function ConfirmButton({
         <h2>{title}</h2>
         <p>{body}</p>
         <form action={formAction}>
+          {children}
           {typeToConfirm && (
             <label className="field">
               <span>Type {typeToConfirm} to confirm</span>
