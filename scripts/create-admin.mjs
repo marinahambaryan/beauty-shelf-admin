@@ -57,11 +57,18 @@ if (!/^https?:\/\//.test(url)) {
 const where = /127\.0\.0\.1|localhost/.test(url) ? 'the LOCAL stack' : `the hosted project (${new URL(url).hostname})`;
 console.log(`Project: ${where}`);
 
-const key =
-  process.env.SUPABASE_SECRET_KEY ||
-  process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  (await ask('Secret key (service role), not shown as you paste: ', { hidden: true }));
-if (!key) process.exit(1);
+const fromEnv = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+const key = (fromEnv || (await ask('Secret key (service role), not shown as you paste: ', { hidden: true }))).replace(/\s+/g, '');
+if (!key) {
+  console.error('No key was entered. Paste the secret key and press Enter, or run with SUPABASE_SECRET_KEY=... in front.');
+  process.exit(1);
+}
+if (key.startsWith('sb_publishable_')) {
+  console.error('That is the publishable key. Use the secret key (or the legacy service_role key) from Project Settings → API keys.');
+  process.exit(1);
+}
+// Show enough to tell which key it read, never the whole key.
+console.log(`Using the key ${key.slice(0, 10)}…${key.slice(-4)} (${key.length} characters).`);
 
 async function call(path, { method = 'GET', body, prefer } = {}) {
   const headers = { apikey: key, 'Content-Type': 'application/json' };
