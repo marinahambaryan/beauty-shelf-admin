@@ -60,7 +60,7 @@ async function sentPhotos(productId: string) {
   const { data } = await supabase.storage.from("product-photos").createSignedUrls(rows.map((r) => r.image_path), 600);
   return rows.flatMap((r, i) => {
     const src = data?.[i]?.signedUrl;
-    return src ? [{ submissionId: r.submission_id, src, by: r.submitted_by, shared: r.photo_shared }] : [];
+    return src ? [{ submissionId: r.submission_id, src, by: r.submitted_by, shared: r.photo_shared, fromShop: r.photo_from_shop }] : [];
   });
 }
 

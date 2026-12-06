@@ -40,6 +40,8 @@ export type ReviewDecisionProps = {
   ownPhoto: string | null;
   /** Their answer to sharing it: yes, no, or null if they were never asked (D70). */
   photoShared: boolean | null;
+  /** Their photo was found online or on a shop's page: the catalogue's to use (D87). */
+  photoFromShop?: boolean;
   pagePhotos: string[];
   sourceUrl: string | null;
   neighbours: Neighbour[];
@@ -354,7 +356,9 @@ function TheirPhotoNote({ p }: { p: ReviewDecisionProps }) {
       {/* eslint-disable-next-line @next/next/no-img-element -- a signed link to their photo */}
       <img src={p.ownPhoto} alt="The photo they sent" />
       <p className="aside">
-        {p.photoShared === true
+        {p.photoFromShop
+          ? "Found online or on a shop’s page when they added it."
+          : p.photoShared === true
           ? "They said yes to sharing it when they sent the product."
           : p.photoShared === null
             ? "They sent it before we asked about sharing photos."
@@ -365,7 +369,7 @@ function TheirPhotoNote({ p }: { p: ReviewDecisionProps }) {
   );
 }
 
-const canUseTheirs = (p: ReviewDecisionProps) => Boolean(p.ownPhoto && p.photoShared !== false);
+const canUseTheirs = (p: ReviewDecisionProps) => Boolean(p.ownPhoto && (p.photoFromShop || p.photoShared !== false));
 
 function NewForm({ p }: { p: ReviewDecisionProps }) {
   const shop = useShopLinks(p);

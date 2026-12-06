@@ -25,6 +25,8 @@ export type SubmissionRow = {
   /** They agreed their own photo may become the catalogue photo (D70). */
   /** Their answer to sharing their photo: yes, no, or null if they were never asked (D70). */
   photo_shared?: boolean | null;
+  /** The photo was found online or on a shop's page, not taken by them: the catalogue's to use (D87). */
+  photo_from_shop?: boolean;
 };
 
 export type SimilarProduct = {
@@ -132,6 +134,7 @@ export type SentPhoto = {
   image_path: string;
   submitted_by: string;
   photo_shared: boolean | null;
+  photo_from_shop: boolean;
   reviewed_at: string | null;
 };
 
@@ -158,3 +161,6 @@ export type RecentlyAdded = {
   /** Added with only a product type for a name ("toner"), and not renamed since (D82). */
   short_name: boolean;
 };
+
+/** A catalogue product without a photo that an add brought one for (admin_products_missing_photo). */
+export type MissingPhoto = { product_id: string; name: string; submission_id: string; image_path: string; photo_from_shop: boolean };

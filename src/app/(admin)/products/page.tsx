@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageTitle } from "@/components/fields";
+import { fillMissingPhotos } from "@/actions/review";
+import { ActionButton } from "@/components/form";
 import { Pager } from "@/components/pager";
 import { ProductImage } from "@/components/product-image";
 import { Empty } from "@/components/shelf";
 import { CATEGORIES, categoryLabel, catalogImageUrl, pageNumber, textParam } from "@/lib/format";
 import { offsetFor } from "@/lib/page";
 import { rpc } from "@/lib/rpc";
-import type { Page, ProductRow } from "@/lib/types";
+import type { MissingPhoto, Page, ProductRow } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Products" };
 
@@ -25,6 +27,8 @@ export default async function Products({ searchParams }: PageProps<"/products">)
     p_offset: offsetFor(page),
   });
 
+  const missing = await rpc<MissingPhoto[]>("admin_products_missing_photo").catch(() => [] as MissingPhoto[]);
+
   const hrefFor = (p: number) => {
     const s = new URLSearchParams();
     if (q) s.set("q", q);
@@ -39,6 +43,15 @@ export default async function Products({ searchParams }: PageProps<"/products">)
       <PageTitle action={<Link href="/products/new" className="button button-primary">Add product</Link>}>
         Products
       </PageTitle>
+      {missing.length > 0 && (
+        <div className="notice-row">
+          <p>
+            {missing.length === 1 ? "1 product has" : `${missing.length} products have`} no photo, but{" "}
+            {missing.length === 1 ? "was" : "were"} added with one. It’s cut out and becomes the catalogue photo.
+          </p>
+          <ActionButton action={fillMissingPhotos}>Add the photos they were added with</ActionButton>
+        </div>
+      )}
       <form className="filters" role="search">
         <input type="search" name="q" defaultValue={q} placeholder="Search products or brands" aria-label="Search products or brands" />
         <select name="category" defaultValue={category ?? ""} aria-label="Category">

@@ -456,3 +456,7 @@ input[type="checkbox"] { accent-color: var(--ink); margin: 0; width: 18px; heigh
 .label-kind { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: 12px; align-items: end; }
 .stack-sm { display: grid; gap: 10px; justify-items: start; }
 .stack-sm > .label-kind { justify-self: stretch; }
+
+/* Products: photos waiting to be added from what people added (D87). */
+.notice-row { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 14px 18px; border-radius: var(--radius-md); background: var(--wash); margin-bottom: 24px; }
+.notice-row p { margin: 0; max-width: 60ch; }

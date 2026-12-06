@@ -17,7 +17,7 @@ import { isShopLink, shopFromLink } from "@/lib/links";
 import { shopPagePhotos } from "@/lib/photo-sources";
 import { type PhotoResult, searchPhotos, searchShops, type ShopResult } from "@/lib/web-search";
 import { rpc, RpcError } from "@/lib/rpc";
-import type { Product, Submission } from "@/lib/types";
+import type { MissingPhoto, Product, Submission } from "@/lib/types";
 import { attempt, field } from "./run";
 import type { ActionState } from "./state";
 
@@ -45,6 +45,8 @@ async function pending(id: string) {
  */
 function usablePhoto(s: Submission) {
   if (!s.image_path) throw new RpcError("They didn’t send a photo.");
+  // A photo found online or on a shop's page isn't theirs: the catalogue may use it (D87).
+  if (s.photo_from_shop) return s.image_path;
   if (s.photo_shared === false) throw new RpcError("They chose not to share their photo, so it’s only for reviewing.");
   return s.image_path;
 }
@@ -378,4 +380,32 @@ export async function useSentPhoto(productId: string, productName: string, _: Ac
   revalidatePath(`/products/${productId}`);
   revalidatePath("/products");
   return result;
+}
+
+/**
+ * Products: every catalogue product without a photo whose add brought a usable one gets it,
+ * cut out like any catalogue photo. A photo that can't be cut out is left for a look by hand.
+ */
+export async function fillMissingPhotos(): Promise<ActionState> {
+  let added = 0;
+  const skipped: string[] = [];
+  const result = await attempt("", async () => {
+    const missing = await rpc<MissingPhoto[]>("admin_products_missing_photo");
+    for (const m of missing.slice(0, 25)) {
+      try {
+        const image = await storeOwnPhoto(m.image_path, m.name);
+        await withImage(image, () => rpc("admin_set_product_image", { p_id: m.product_id, p_image_url: image, p_credit: null }));
+        added++;
+      } catch (e) {
+        if (!(e instanceof RpcError)) console.error(e);
+        skipped.push(m.name);
+      }
+    }
+  });
+  revalidatePath("/products");
+  if (result.error) return result;
+  const note = skipped.length
+    ? ` ${skipped.length === 1 ? "This one couldn’t" : "These couldn’t"} be cut out; add ${skipped.length === 1 ? "its" : "their"} photo on the product’s page: ${skipped.join(", ")}.`
+    : "";
+  return { saved: `${added === 1 ? "Added 1 photo." : `Added ${added} photos.`}${note}` };
 }

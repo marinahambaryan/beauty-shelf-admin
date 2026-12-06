@@ -67,6 +67,7 @@ export default async function ReviewProduct({ params }: PageProps<"/review/[id]"
           variantLabel={s.variant_label}
           ownPhoto={photo}
           photoShared={s.photo_shared ?? null}
+          photoFromShop={Boolean(s.photo_from_shop)}
           pagePhotos={s.page_image_urls ?? []}
           sourceUrl={s.source_url}
           neighbours={await shelfNeighbours(s.category, s.similar.map((x) => x.id))}

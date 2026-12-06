@@ -5,7 +5,7 @@ import { useSentPhoto } from "@/actions/review";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { PhotoStudio, type Neighbour } from "@/components/photo-studio";
 
-export type SentPhotoTile = { submissionId: string; src: string; by: string; shared: boolean | null };
+export type SentPhotoTile = { submissionId: string; src: string; by: string; shared: boolean | null; fromShop: boolean };
 
 /**
  * Photos people sent of this product before it went into the catalogue (D70). One can become
@@ -60,7 +60,11 @@ export function SentPhotos({
           >
             <p className="aside">
               From {tile.by}.{" "}
-              {tile.shared ? "They said yes to sharing it." : "They sent it before we asked about sharing photos."}
+              {tile.fromShop
+                ? "Found online or on a shop’s page when they added it."
+                : tile.shared
+                  ? "They said yes to sharing it."
+                  : "They sent it before we asked about sharing photos."}
             </p>
           </PhotoStudio>
           <div className="actions">
