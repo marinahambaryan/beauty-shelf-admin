@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { keepPrivate, publishProduct } from "@/actions/publish";
 import { clearProductImage, deleteVariant, saveVariant, setProductStatus } from "@/actions/catalog";
 import { ActionButton, ActionForm, ConfirmButton, SubmitButton } from "@/components/form";
 import { ShadeAndSize, splitVariant, Text } from "@/components/fields";
@@ -83,11 +84,13 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
     rpc<Brand[]>("admin_list_brands"),
   ]);
   if (!product) notFound();
-  const [obf, page, sent] = await Promise.all([
+  const [obf, page, sent, visibility] = await Promise.all([
     obfPhotos(product.variants.map((v) => v.barcode).filter((b): b is string => Boolean(b))),
     pagePhotos(photosFrom),
     sentPhotos(id),
+    (await createClient()).from("products").select("is_public, kept_private_at").eq("id", id).maybeSingle(),
   ]);
+  const isPublic = visibility.data?.is_public ?? true;
   const archived = product.catalog_status === "archived";
   const unnamed = product.variants.some((v) => v.is_default && !v.label);
 
@@ -131,6 +134,28 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
         <section>
           <h1 className="title">{product.name}</h1>
           {archived && <p className="lede">Archived. It doesn&rsquo;t appear in search.</p>}
+          {!archived && (
+            <div className="visibility block">
+              {isPublic ? (
+                <>
+                  <span className="flag flag-quiet">Public</span>
+                  <span className="aside">Everyone can find it.</span>
+                  <ConfirmButton
+                    label="Make private"
+                    title={`Make ${product.name} private?`}
+                    body="It leaves search and top rated. The people who have it keep it and still see it."
+                    action={keepPrivate.bind(null, id)}
+                  />
+                </>
+              ) : (
+                <>
+                  <span className="flag">{visibility.data?.kept_private_at ? "Kept private" : "Private · to decide"}</span>
+                  <span className="aside">Only the people who have it see it.</span>
+                  <ActionButton action={publishProduct.bind(null, id)} variant="primary">Publish</ActionButton>
+                </>
+              )}
+            </div>
+          )}
           <div className="block">
             <ProductForm key={product.image_url} product={product} brands={brands} />
           </div>

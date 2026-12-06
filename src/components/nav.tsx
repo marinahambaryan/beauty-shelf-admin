@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const LINKS = [
-  { href: "/recent", label: "Recently added" },
+  { href: "/publish", label: "To publish" },
   { href: "/", label: "Review" },
   { href: "/products", label: "Products" },
   { href: "/brands", label: "Brands" },
@@ -13,7 +13,7 @@ const LINKS = [
   { href: "/activity", label: "Activity" },
 ];
 
-export function Nav({ pending }: { pending: number }) {
+export function Nav({ pending, toPublish }: { pending: number; toPublish: number }) {
   const path = usePathname();
   const isCurrent = (href: string) =>
     href === "/" ? path === "/" || path.startsWith("/review/") : path.startsWith(href);
@@ -25,6 +25,9 @@ export function Nav({ pending }: { pending: number }) {
           {label}
           {href === "/" && pending > 0 && (
             <span className="count" aria-label={`${pending} waiting`}>{pending}</span>
+          )}
+          {href === "/publish" && toPublish > 0 && (
+            <span className="count" aria-label={`${toPublish} to decide`}>{toPublish}</span>
           )}
         </Link>
       ))}

@@ -164,3 +164,31 @@ export type RecentlyAdded = {
 
 /** A catalogue product without a photo that an add brought one for (admin_products_missing_photo). */
 export type MissingPhoto = { product_id: string; name: string; submission_id: string; image_path: string; photo_from_shop: boolean };
+
+/** A product someone added that only the people who have it can see (admin_private_products, D88). */
+export type PrivateProduct = {
+  product_id: string;
+  name: string;
+  brand_name: string;
+  category: string;
+  image_url: string | null;
+  image_needs_review: boolean;
+  created_at: string;
+  /** How many people have it. */
+  owners: number;
+  added_by: string | null;
+  variants: string | null;
+  shops: string | null;
+  short_name: boolean;
+  /** Its photo they sent (found online, or their own shared one) is waiting on the product page. */
+  has_sent_photo: boolean | null;
+  duplicate_id: string | null;
+  duplicate_name: string | null;
+  duplicate_image: string | null;
+  kept_private_at: string | null;
+  kept_private_note: string | null;
+  /** Since it was kept private: */
+  more_owners: number;
+  name_changed: boolean;
+  photo_added: boolean;
+};

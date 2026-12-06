@@ -9,6 +9,7 @@ import type { ActionState } from "./state";
 export async function mergeProducts(from: string, into: string): Promise<ActionState> {
   const result = await attempt("Merged", () => rpc("admin_merge_products", { p_from: from, p_into: into }));
   revalidatePath("/recent");
+  revalidatePath("/publish");
   revalidatePath("/products", "layout");
   return result;
 }
