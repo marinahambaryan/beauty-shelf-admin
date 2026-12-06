@@ -10,7 +10,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "check": "npm run typecheck && npm run lint && npm run build",
     "dev:local": "./scripts/dev-local.sh",
-    "cutout-model": "node scripts/cutout-model.mjs"
+    "cutout-model": "node scripts/cutout-model.mjs",
+    "create-admin": "node scripts/create-admin.mjs"
   },
   "dependencies": {
     "@fontsource/caveat": "^5.3.0",

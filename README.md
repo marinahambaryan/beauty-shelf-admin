@@ -52,7 +52,15 @@ npx supabase db push
 npx supabase functions deploy admin-users
 ```
 
-Then add the first admin in the SQL editor:
+Then add the first admin. With `.env.local` pointing at the project:
+
+```bash
+npm run create-admin -- you@example.com           # an account that exists (signed up in the app)
+npm run create-admin -- you@example.com --create  # or create the account too
+npm run create-admin -- --list                    # who the admins are
+```
+
+It asks for the project's secret key (Dashboard → Project Settings → API keys; or set `SUPABASE_SECRET_KEY`) and never saves it. Or, in the SQL editor:
 
 ```sql
 insert into public.admins (user_id)
