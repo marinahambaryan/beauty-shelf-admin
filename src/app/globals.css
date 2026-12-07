@@ -474,3 +474,18 @@ input[type="checkbox"] { accent-color: var(--ink); margin: 0; width: 18px; heigh
 .page-photo .photo-tag { position: absolute; bottom: 4px; left: 4px; right: 4px; font-size: 11px; font-weight: 600; text-align: center; background: var(--ground); border-radius: 6px; padding: 1px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .variant summary .variant-thumb { display: inline-flex; width: 28px; height: 32px; margin-right: 8px; vertical-align: middle; }
 .variant summary .variant-thumb img { width: 100%; height: 100%; object-fit: contain; }
+
+/* Add from the web (D92) */
+.import-search { display: grid; grid-template-columns: 1.2fr 1fr 1fr auto; gap: 12px; align-items: end; margin: 8px 0 16px; }
+@media (max-width: 760px) { .import-search { grid-template-columns: 1fr; } }
+.import-bar { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; background: var(--ground); border-bottom: 1px solid var(--border); }
+.import-rows { list-style: none; margin: 0; padding: 0; }
+.import-row { display: grid; grid-template-columns: 28px 64px minmax(0, 1fr) 150px; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.import-row-there { opacity: 0.55; }
+.import-thumb { width: 64px; height: 72px; display: grid; place-items: center; background: var(--tile); border-radius: var(--radius-md); overflow: hidden; }
+.import-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.import-main { display: grid; gap: 2px; min-width: 0; }
+.import-main small { color: var(--ink-soft); }
+.import-shades { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-name { font: inherit; font-weight: 600; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; }
+.import-side select { width: 100%; }

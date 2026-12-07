@@ -7,6 +7,7 @@ const LINKS = [
   { href: "/publish", label: "To publish" },
   { href: "/", label: "Review" },
   { href: "/products", label: "Products" },
+  { href: "/import", label: "Add from the web" },
   { href: "/brands", label: "Brands" },
   { href: "/users", label: "People" },
   { href: "/reviews", label: "Reviews" },

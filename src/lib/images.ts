@@ -177,13 +177,18 @@ export async function fetchPageImage(address: string) {
 
 /** A shop page's HTML (at most 3 MB) and the address it ended up at, with the same checks. */
 export async function fetchPageHtml(address: string) {
+  return fetchPublicText(address, "text/html,application/xhtml+xml");
+}
+
+/** Any public text (a page, a shop's product JSON), at most 3 MB, with the same checks. */
+export async function fetchPublicText(address: string, accept: string) {
   let parsed: URL;
   try {
     parsed = new URL(address);
   } catch {
     throw new RpcError("That isn’t a full link. Paste the https:// address of the page.");
   }
-  const got = await followSafely(parsed.href, "text/html,application/xhtml+xml");
+  const got = await followSafely(parsed.href, accept);
   if (!got?.response.ok) throw new RpcError("That page couldn't be opened. Check the link, or save the photo and upload it.");
   const chunks = await readCapped(got.response, 3 * 1024 * 1024, "That page is too big to read.");
   if (!chunks) throw new RpcError("That page couldn't be opened. Check the link, or save the photo and upload it.");
