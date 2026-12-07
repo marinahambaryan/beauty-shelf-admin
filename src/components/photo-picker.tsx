@@ -2,7 +2,7 @@ import { choosePhoto } from "@/actions/photos";
 import { ActionForm, SubmitButton } from "@/components/form";
 import type { Photo } from "@/lib/photo-sources";
 
-function Grid({ photos, kind, name }: { photos: Photo[]; kind: "obf" | "page"; name: string }) {
+function Grid({ photos, kind, name }: { photos: Photo[]; kind: "obf" | "page" | "web"; name: string }) {
   return (
     <div className="page-photos">
       {photos.map((p, i) => (
@@ -11,7 +11,7 @@ function Grid({ photos, kind, name }: { photos: Photo[]; kind: "obf" | "page"; n
             type="radio"
             name="photo"
             value={kind === "obf" ? `obf|${p.full}|${p.small}` : `page|${p.full}`}
-            aria-label={`${kind === "obf" ? "Open Beauty Facts" : "Shop"} photo ${i + 1} of ${name}`}
+            aria-label={`${kind === "obf" ? "Open Beauty Facts" : kind === "web" ? "Web" : "Shop"} photo ${i + 1} of ${name}`}
           />
           {/* eslint-disable-next-line @next/next/no-img-element -- remote photos, shown to choose from */}
           <img src={p.thumb} alt="" referrerPolicy="no-referrer" loading="lazy" />
@@ -22,8 +22,9 @@ function Grid({ photos, kind, name }: { photos: Photo[]; kind: "obf" | "page"; n
 }
 
 /**
- * Choosing a catalogue photo (D44): Open Beauty Facts photos for the product's barcodes, photos
- * from a shop page the admin pastes, or an upload. Plain radios and a GET
+ * Choosing a catalogue photo (D44): photos found on the web (Brave Search), Open Beauty Facts
+ * photos for the product's barcodes, photos from a shop page the admin pastes, or an upload.
+ * Every one is cut out for the shelf. Plain radios and a GET
  * form for the shop page, so it all works before the page hydrates.
  */
 export function PhotoPicker({
@@ -31,17 +32,33 @@ export function PhotoPicker({
   name,
   obf,
   page,
+  web,
+  searchFor,
   open,
 }: {
   productId: string;
   name: string;
   obf: Photo[];
   page: { url: string; host: string; photos: Photo[]; error: string | null } | null;
+  /** Photos found on the web for `query`, or null before searching (or when search isn't set up). */
+  web: { query: string; photos: Photo[]; error: string | null } | null;
+  /** What to search for by default (brand and name), or null when search isn't set up. */
+  searchFor: string | null;
   open: boolean;
 }) {
   return (
     <details className="photo-picker" open={open}>
       <summary>Choose another photo</summary>
+
+      {searchFor !== null && (
+        <form method="get" className="inline-form photo-lookup">
+          <label className="field">
+            <span>Search the web for photos</span>
+            <input name="webSearch" defaultValue={web?.query ?? searchFor} required maxLength={200} />
+          </label>
+          <button type="submit" className="button button-secondary">{web ? "Search again" : "Search"}</button>
+        </form>
+      )}
 
       <form method="get" className="stack photo-lookup">
         <label className="field">
@@ -52,6 +69,22 @@ export function PhotoPicker({
       </form>
 
       <ActionForm action={choosePhoto.bind(null, productId, name)} className="image-choice">
+        {web && (
+          <>
+            <span className="option-title">Found on the web</span>
+            {web.error ? (
+              <p className="aside">{web.error}</p>
+            ) : web.photos.length > 0 ? (
+              <>
+                <Grid photos={web.photos} kind="web" name={name} />
+                <small>Pick one and Use this photo: it&rsquo;s cut out for the shelf.</small>
+              </>
+            ) : (
+              <p className="aside">No photos found. Try fewer words, or the brand&rsquo;s own name for it.</p>
+            )}
+          </>
+        )}
+
         {page && (
           <>
             <span className="option-title">From {page.host}</span>

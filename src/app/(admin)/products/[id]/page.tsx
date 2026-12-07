@@ -12,8 +12,9 @@ import { SentPhotos } from "@/components/sent-photos";
 import { ShopLinks } from "@/components/shop-links";
 import { catalogImageUrl, textParam } from "@/lib/format";
 import { shelfNeighbours } from "@/lib/neighbours";
-import { obfPhotos, shopPagePhotos } from "@/lib/photo-sources";
-import { rpc } from "@/lib/rpc";
+import { obfPhotos, type Photo, shopPagePhotos } from "@/lib/photo-sources";
+import { RpcError, rpc } from "@/lib/rpc";
+import { searchConfigured, searchPhotos } from "@/lib/web-search";
 import { createClient } from "@/lib/supabase/server";
 import type { Brand, Product, SentPhoto, Variant } from "@/lib/types";
 
@@ -65,6 +66,25 @@ async function sentPhotos(productId: string) {
   });
 }
 
+/** Web searches already made, so reloading the page doesn't spend search credit again. */
+const webSearches = new Map<string, { query: string; photos: Photo[]; error: string | null }>();
+
+async function webPhotos(query: string | undefined) {
+  const q = query?.trim().slice(0, 200);
+  if (!q || !searchConfigured()) return null;
+  const hit = webSearches.get(q);
+  if (hit) return hit;
+  try {
+    const found = await searchPhotos(q);
+    const result = { query: q, photos: found.map((f) => ({ full: f.full, small: f.full, thumb: f.thumb })), error: null };
+    webSearches.set(q, result);
+    if (webSearches.size > 100) webSearches.delete(webSearches.keys().next().value as string);
+    return result;
+  } catch (e) {
+    return { query: q, photos: [], error: e instanceof RpcError ? e.message : "Searching failed. Try again." };
+  }
+}
+
 async function pagePhotos(address: string | undefined) {
   if (!address) return null;
   let host = address;
@@ -78,17 +98,20 @@ async function pagePhotos(address: string | undefined) {
 
 export default async function ProductPage({ params, searchParams }: PageProps<"/products/[id]">) {
   const { id } = await params;
-  const photosFrom = textParam((await searchParams).photosFrom);
+  const query = await searchParams;
+  const photosFrom = textParam(query.photosFrom);
+  const webSearch = textParam(query.webSearch);
   const [product, brands] = await Promise.all([
     rpc<Product | null>("admin_get_product", { p_id: id }),
     rpc<Brand[]>("admin_list_brands"),
   ]);
   if (!product) notFound();
-  const [obf, page, sent, visibility] = await Promise.all([
+  const [obf, page, sent, visibility, web] = await Promise.all([
     obfPhotos(product.variants.map((v) => v.barcode).filter((b): b is string => Boolean(b))),
     pagePhotos(photosFrom),
     sentPhotos(id),
     (await createClient()).from("products").select("is_public, kept_private_at").eq("id", id).maybeSingle(),
+    webPhotos(webSearch),
   ]);
   const isPublic = visibility.data?.is_public ?? true;
   const archived = product.catalog_status === "archived";
@@ -112,7 +135,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
               hasPhoto={Boolean(product.image_url)}
             />
           )}
-          <PhotoPicker key={product.image_url} productId={id} name={product.name} obf={obf} page={page} open={Boolean(page) || product.image_needs_review || (!product.image_url && sent.length === 0)} />
+          <PhotoPicker key={product.image_url} productId={id} name={product.name} obf={obf} page={page} web={web} searchFor={searchConfigured() ? `${product.brand_name} ${product.name}` : null} open={Boolean(page) || Boolean(web) || product.image_needs_review || (!product.image_url && sent.length === 0)} />
           {product.image_url && (
             <ActionButton action={clearProductImage.bind(null, id)} variant="plain">Remove image</ActionButton>
           )}
