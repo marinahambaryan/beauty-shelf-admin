@@ -114,6 +114,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
     webPhotos(webSearch),
   ]);
   const isPublic = visibility.data?.is_public ?? true;
+  const neighbours = await shelfNeighbours(product.category, [id]);
   const archived = product.catalog_status === "archived";
   const unnamed = product.variants.some((v) => v.is_default && !v.label);
 
@@ -131,11 +132,11 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
               name={product.name}
               category={product.category}
               photos={sent}
-              neighbours={await shelfNeighbours(product.category, [id])}
+              neighbours={neighbours}
               hasPhoto={Boolean(product.image_url)}
             />
           )}
-          <PhotoPicker key={product.image_url} productId={id} name={product.name} obf={obf} page={page} web={web} searchFor={searchConfigured() ? `${product.brand_name} ${product.name}` : null} open={Boolean(page) || Boolean(web) || product.image_needs_review || (!product.image_url && sent.length === 0)} />
+          <PhotoPicker key={product.image_url} productId={id} name={product.name} category={product.category} neighbours={neighbours} obf={obf} page={page} web={web} searchFor={searchConfigured() ? `${product.brand_name} ${product.name}` : null} open={Boolean(page) || Boolean(web) || product.image_needs_review || (!product.image_url && sent.length === 0)} />
           {product.image_url && (
             <ActionButton action={clearProductImage.bind(null, id)} variant="plain">Remove image</ActionButton>
           )}

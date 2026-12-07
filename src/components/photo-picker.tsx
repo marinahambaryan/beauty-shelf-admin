@@ -1,35 +1,69 @@
+"use client";
+
+import { useState } from "react";
 import { choosePhoto } from "@/actions/photos";
 import { ActionForm, SubmitButton } from "@/components/form";
+import { PhotoStudio, type Neighbour, type StudioPhoto } from "@/components/photo-studio";
 import type { Photo } from "@/lib/photo-sources";
 
-function Grid({ photos, kind, name }: { photos: Photo[]; kind: "obf" | "page" | "web"; name: string }) {
+type Kind = "obf" | "page" | "web";
+const valueOf = (kind: Kind, p: Photo) => (kind === "obf" ? `obf|${p.full}|${p.small}` : `page|${p.full}`);
+
+function Grid({
+  photos,
+  kind,
+  name,
+  picked,
+  onPick,
+}: {
+  photos: Photo[];
+  kind: Kind;
+  name: string;
+  picked: string | null;
+  onPick: (value: string) => void;
+}) {
   return (
     <div className="page-photos">
-      {photos.map((p, i) => (
-        <label key={p.full} className="page-photo">
-          <input
-            type="radio"
-            name="photo"
-            value={kind === "obf" ? `obf|${p.full}|${p.small}` : `page|${p.full}`}
-            aria-label={`${kind === "obf" ? "Open Beauty Facts" : kind === "web" ? "Web" : "Shop"} photo ${i + 1} of ${name}`}
-          />
-          {/* eslint-disable-next-line @next/next/no-img-element -- remote photos, shown to choose from */}
-          <img src={p.thumb} alt="" referrerPolicy="no-referrer" loading="lazy" />
-        </label>
-      ))}
+      {photos.map((p, i) => {
+        const value = valueOf(kind, p);
+        return (
+          <label key={p.full} className="page-photo">
+            <input
+              type="radio"
+              name="photo"
+              value={value}
+              checked={picked === value}
+              onChange={() => onPick(value)}
+              aria-label={`${kind === "obf" ? "Open Beauty Facts" : kind === "web" ? "Web" : "Shop"} photo ${i + 1} of ${name}`}
+            />
+            {/* eslint-disable-next-line @next/next/no-img-element -- remote photos, shown to choose from */}
+            <img src={p.thumb} alt="" referrerPolicy="no-referrer" loading="lazy" />
+          </label>
+        );
+      })}
     </div>
   );
+}
+
+/** What the picked option stands on the shelf as: every photo is cut out on the server first. */
+function studioPhoto(picked: string | null, file: File | null): StudioPhoto {
+  if (picked === "upload") return file ? { kind: "upload", file } : { kind: "none" };
+  if (picked?.startsWith("obf|")) return { kind: "source", source: { kind: "link", address: picked.split("|")[1] ?? "" } };
+  if (picked?.startsWith("page|")) return { kind: "source", source: { kind: "link", address: picked.slice(5) } };
+  return { kind: "none" };
 }
 
 /**
  * Choosing a catalogue photo (D44): photos found on the web (Brave Search), Open Beauty Facts
  * photos for the product's barcodes, photos from a shop page the admin pastes, or an upload.
- * Every one is cut out for the shelf. Plain radios and a GET
- * form for the shop page, so it all works before the page hydrates.
+ * The picked one stands on a shelf between two catalogue products, cut out, before it's saved,
+ * and can be turned and cropped; saving repeats exactly that.
  */
 export function PhotoPicker({
   productId,
   name,
+  category,
+  neighbours,
   obf,
   page,
   web,
@@ -38,6 +72,8 @@ export function PhotoPicker({
 }: {
   productId: string;
   name: string;
+  category: string;
+  neighbours: Neighbour[];
   obf: Photo[];
   page: { url: string; host: string; photos: Photo[]; error: string | null } | null;
   /** Photos found on the web for `query`, or null before searching (or when search isn't set up). */
@@ -46,6 +82,13 @@ export function PhotoPicker({
   searchFor: string | null;
   open: boolean;
 }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const photo = studioPhoto(picked, file);
+  const grid = (photos: Photo[], kind: Kind) => (
+    <Grid photos={photos} kind={kind} name={name} picked={picked} onPick={setPicked} />
+  );
+
   return (
     <details className="photo-picker" open={open}>
       <summary>Choose another photo</summary>
@@ -75,10 +118,7 @@ export function PhotoPicker({
             {web.error ? (
               <p className="aside">{web.error}</p>
             ) : web.photos.length > 0 ? (
-              <>
-                <Grid photos={web.photos} kind="web" name={name} />
-                <small>Pick one and Use this photo: it&rsquo;s cut out for the shelf.</small>
-              </>
+              grid(web.photos, "web")
             ) : (
               <p className="aside">No photos found. Try fewer words, or the brand&rsquo;s own name for it.</p>
             )}
@@ -88,14 +128,14 @@ export function PhotoPicker({
         {page && (
           <>
             <span className="option-title">From {page.host}</span>
-            {page.error ? <p className="aside">{page.error}</p> : <Grid photos={page.photos} kind="page" name={name} />}
+            {page.error ? <p className="aside">{page.error}</p> : grid(page.photos, "page")}
           </>
         )}
 
         <span className="option-title">From Open Beauty Facts</span>
         {obf.length > 0 ? (
           <>
-            <Grid photos={obf} kind="obf" name={name} />
+            {grid(obf, "obf")}
             <small>Free to use with credit. The app shows the credit under the photo.</small>
           </>
         ) : (
@@ -103,11 +143,26 @@ export function PhotoPicker({
         )}
 
         <label className="option">
-          <input type="radio" name="photo" value="upload" />
+          <input type="radio" name="photo" value="upload" checked={picked === "upload"} onChange={() => setPicked("upload")} />
           <span>Upload an image</span>
         </label>
-        <input type="file" name="image" accept="image/webp,image/png,image/jpeg" aria-label="Image to upload" />
-        <small>WebP, PNG or JPG, up to 2 MB, on a plain background. Use images you have the rights to.</small>
+        <input
+          type="file"
+          name="image"
+          accept="image/webp,image/png,image/jpeg"
+          aria-label="Image to upload"
+          onChange={(e) => {
+            setFile(e.target.files?.[0] ?? null);
+            setPicked("upload");
+          }}
+        />
+        <small>WebP, PNG or JPG, up to 2 MB. Use images you have the rights to.</small>
+
+        {photo.kind !== "none" ? (
+          <PhotoStudio photo={photo} name={name} category={category} neighbours={neighbours} />
+        ) : (
+          <p className="aside">Pick a photo or choose a file to see it on the shelf.</p>
+        )}
 
         <div className="actions">
           <SubmitButton>Use this photo</SubmitButton>

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { copyPageImage, uploadImage } from "@/lib/images";
 import { shopFromLink } from "@/lib/links";
+import { adjustFromForm } from "@/lib/adjust";
 import { OBF_CREDIT, OBF_IMAGES } from "@/lib/photo-sources";
 import { RpcError, rpc } from "@/lib/rpc";
 import { attempt, field } from "./run";
@@ -16,6 +17,8 @@ import type { ActionState } from "./state";
 export async function choosePhoto(productId: string, productName: string, _: ActionState, form: FormData): Promise<ActionState> {
   const result = await attempt("Photo changed", async () => {
     const choice = field(form, "photo");
+    // The turn and crop chosen on the shelf preview, so the saved photo matches it.
+    const adjust = adjustFromForm(form);
     let path: string | null = null;
     let credit: string | null = null;
 
@@ -23,15 +26,15 @@ export async function choosePhoto(productId: string, productName: string, _: Act
       const [, full, small] = choice.split("|");
       if (!full?.startsWith(OBF_IMAGES) || !small?.startsWith(OBF_IMAGES)) throw new RpcError("That photo can't be used.");
       // The largest size can be over 2 MB; the 400 px one always fits.
-      path = await copyPageImage(full, productName).catch((e) => {
-        if (e instanceof RpcError && /2 MB/.test(e.message)) return copyPageImage(small, productName);
+      path = await copyPageImage(full, productName, adjust).catch((e) => {
+        if (e instanceof RpcError && /2 MB/.test(e.message)) return copyPageImage(small, productName, adjust);
         throw e;
       });
       credit = OBF_CREDIT;
     } else if (choice.startsWith("page|")) {
-      path = await copyPageImage(choice.slice(5), productName);
+      path = await copyPageImage(choice.slice(5), productName, adjust);
     } else {
-      path = await uploadImage(form, productName);
+      path = await uploadImage(form, productName, adjust);
       if (!path) throw new RpcError("Pick a photo above, or choose a file to upload.");
     }
     await rpc("admin_set_product_image", { p_id: productId, p_image_url: path, p_credit: credit });
