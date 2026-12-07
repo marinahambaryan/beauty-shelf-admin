@@ -64,6 +64,8 @@ export type Variant = {
   barcode: string | null;
   is_default: boolean;
   in_libraries: number;
+  /** Its own photo (D91); the product's photo stands for it when null. */
+  image_url: string | null;
 };
 
 export type Product = {
@@ -136,6 +138,9 @@ export type SentPhoto = {
   photo_shared: boolean | null;
   photo_from_shop: boolean;
   reviewed_at: string | null;
+  /** The shade or size it was added with (D91). */
+  variant_id: string | null;
+  variant_label: string | null;
 };
 
 /** A product someone added straight to the catalogue (D81), for "Recently added". */

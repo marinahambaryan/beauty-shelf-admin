@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { keepPrivate, publishProduct } from "@/actions/publish";
+import { clearVariantPhoto } from "@/actions/photos";
+import { ProductImage } from "@/components/product-image";
 import { clearProductImage, deleteVariant, saveVariant, setProductStatus } from "@/actions/catalog";
 import { ActionButton, ActionForm, ConfirmButton, SubmitButton } from "@/components/form";
 import { ShadeAndSize, splitVariant, Text } from "@/components/fields";
@@ -32,9 +34,17 @@ function VariantRow({ productId, variant, canDelete }: { productId: string; vari
   return (
     <details className="variant">
       <summary>
+        {variant.image_url && (
+          <span className="variant-thumb"><ProductImage src={catalogImageUrl(variant.image_url)} alt="" /></span>
+        )}
         <span>{name}</span>
-        <small>{held}</small>
+        <small>{held}{variant.image_url ? " · own photo" : ""}</small>
       </summary>
+      {variant.image_url && (
+        <ActionButton action={clearVariantPhoto.bind(null, productId, variant.id)} variant="plain">
+          Use the product photo for this one
+        </ActionButton>
+      )}
       <ActionForm action={saveVariant.bind(null, productId, variant.id)} className="stack">
         <ShadeAndSize {...shadeAndSize(variant)} />
         <Text label="Barcode" name="barcode" defaultValue={variant.barcode ?? ""} inputMode="numeric" />
@@ -62,7 +72,9 @@ async function sentPhotos(productId: string) {
   const { data } = await supabase.storage.from("product-photos").createSignedUrls(rows.map((r) => r.image_path), 600);
   return rows.flatMap((r, i) => {
     const src = data?.[i]?.signedUrl;
-    return src ? [{ submissionId: r.submission_id, src, by: r.submitted_by, shared: r.photo_shared, fromShop: r.photo_from_shop }] : [];
+    return src
+      ? [{ submissionId: r.submission_id, src, by: r.submitted_by, shared: r.photo_shared, fromShop: r.photo_from_shop, variantId: r.variant_id, variantLabel: r.variant_label }]
+      : [];
   });
 }
 
@@ -134,9 +146,10 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
               photos={sent}
               neighbours={neighbours}
               hasPhoto={Boolean(product.image_url)}
+              variants={product.variants}
             />
           )}
-          <PhotoPicker key={product.image_url} productId={id} name={product.name} category={product.category} neighbours={neighbours} obf={obf} page={page} web={web} searchFor={searchConfigured() ? `${product.brand_name} ${product.name}` : null} open={Boolean(page) || Boolean(web) || product.image_needs_review || (!product.image_url && sent.length === 0)} />
+          <PhotoPicker key={product.image_url} productId={id} name={product.name} category={product.category} neighbours={neighbours} variants={product.variants} obf={obf} page={page} web={web} searchFor={searchConfigured() ? `${product.brand_name} ${product.name}` : null} open={Boolean(page) || Boolean(web) || product.image_needs_review || (!product.image_url && sent.length === 0)} />
           {product.image_url && (
             <ActionButton action={clearProductImage.bind(null, id)} variant="plain">Remove image</ActionButton>
           )}

@@ -5,6 +5,7 @@ import { copyPageImage, uploadImage } from "@/lib/images";
 import { shopFromLink } from "@/lib/links";
 import { adjustFromForm } from "@/lib/adjust";
 import { OBF_CREDIT, OBF_IMAGES } from "@/lib/photo-sources";
+import { setPhoto } from "@/lib/photo-target";
 import { RpcError, rpc } from "@/lib/rpc";
 import { attempt, field } from "./run";
 import type { ActionState } from "./state";
@@ -37,10 +38,19 @@ export async function choosePhoto(productId: string, productName: string, _: Act
       path = await uploadImage(form, productName, adjust);
       if (!path) throw new RpcError("Pick a photo above, or choose a file to upload.");
     }
-    await rpc("admin_set_product_image", { p_id: productId, p_image_url: path, p_credit: credit });
+    await setPhoto(productId, form, path, credit);
   });
   revalidatePath(`/products/${productId}`);
   revalidatePath("/products");
+  return result;
+}
+
+/** A shade goes back to showing the product's photo (D91). */
+export async function clearVariantPhoto(productId: string, variantId: string): Promise<ActionState> {
+  const result = await attempt("Shade photo removed", () =>
+    rpc("admin_set_variant_image", { p_variant_id: variantId, p_image_url: null }),
+  );
+  revalidatePath(`/products/${productId}`);
   return result;
 }
 

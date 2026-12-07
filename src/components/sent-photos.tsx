@@ -3,9 +3,20 @@
 import { useState } from "react";
 import { useSentPhoto } from "@/actions/review";
 import { ActionForm, SubmitButton } from "@/components/form";
+import { PhotoFor } from "@/components/photo-for";
 import { PhotoStudio, type Neighbour } from "@/components/photo-studio";
+import type { Variant } from "@/lib/types";
 
-export type SentPhotoTile = { submissionId: string; src: string; by: string; shared: boolean | null; fromShop: boolean };
+export type SentPhotoTile = {
+  submissionId: string;
+  src: string;
+  by: string;
+  shared: boolean | null;
+  fromShop: boolean;
+  /** The shade or size it was added with (D91). */
+  variantId: string | null;
+  variantLabel: string | null;
+};
 
 /**
  * Photos people sent of this product before it went into the catalogue (D70). One can become
@@ -18,6 +29,7 @@ export function SentPhotos({
   photos,
   neighbours,
   hasPhoto,
+  variants,
 }: {
   productId: string;
   name: string;
@@ -25,6 +37,7 @@ export function SentPhotos({
   photos: SentPhotoTile[];
   neighbours: Neighbour[];
   hasPhoto: boolean;
+  variants: Variant[];
 }) {
   const [picked, setPicked] = useState<string | null>(hasPhoto ? null : photos[0]?.submissionId ?? null);
   const tile = photos.find((p) => p.submissionId === picked);
@@ -42,10 +55,11 @@ export function SentPhotos({
               name="sent-photo"
               checked={picked === p.submissionId}
               onChange={() => setPicked(p.submissionId)}
-              aria-label={`Photo from ${p.by}`}
+              aria-label={`Photo from ${p.by}${p.variantLabel ? `, ${p.variantLabel}` : ""}`}
             />
             {/* eslint-disable-next-line @next/next/no-img-element -- a signed link to their photo */}
             <img src={p.src} alt="" />
+            {p.variantLabel && <span className="photo-tag">{p.variantLabel}</span>}
           </label>
         ))}
       </div>
@@ -67,6 +81,7 @@ export function SentPhotos({
                   : "They sent it before we asked about sharing photos."}
             </p>
           </PhotoStudio>
+          <PhotoFor key={tile.submissionId} variants={variants} defaultValue={hasPhoto ? tile.variantId : null} />
           <div className="actions">
             <SubmitButton>{hasPhoto ? "Use this photo instead" : "Use this photo"}</SubmitButton>
           </div>

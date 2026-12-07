@@ -4,7 +4,9 @@ import { useState } from "react";
 import { choosePhoto } from "@/actions/photos";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { PhotoStudio, type Neighbour, type StudioPhoto } from "@/components/photo-studio";
+import { PhotoFor } from "@/components/photo-for";
 import type { Photo } from "@/lib/photo-sources";
+import type { Variant } from "@/lib/types";
 
 type Kind = "obf" | "page" | "web";
 const valueOf = (kind: Kind, p: Photo) => (kind === "obf" ? `obf|${p.full}|${p.small}` : `page|${p.full}`);
@@ -64,6 +66,7 @@ export function PhotoPicker({
   name,
   category,
   neighbours,
+  variants,
   obf,
   page,
   web,
@@ -74,6 +77,7 @@ export function PhotoPicker({
   name: string;
   category: string;
   neighbours: Neighbour[];
+  variants: Variant[];
   obf: Photo[];
   page: { url: string; host: string; photos: Photo[]; error: string | null } | null;
   /** Photos found on the web for `query`, or null before searching (or when search isn't set up). */
@@ -164,6 +168,7 @@ export function PhotoPicker({
           <p className="aside">Pick a photo or choose a file to see it on the shelf.</p>
         )}
 
+        <PhotoFor variants={variants} />
         <div className="actions">
           <SubmitButton>Use this photo</SubmitButton>
         </div>

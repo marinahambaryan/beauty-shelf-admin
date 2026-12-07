@@ -16,6 +16,7 @@ import {
 import { isShopLink, shopFromLink } from "@/lib/links";
 import { shopPagePhotos } from "@/lib/photo-sources";
 import { type PhotoResult, searchPhotos, searchShops, type ShopResult } from "@/lib/web-search";
+import { setPhoto } from "@/lib/photo-target";
 import { rpc, RpcError } from "@/lib/rpc";
 import type { MissingPhoto, Product, Submission } from "@/lib/types";
 import { attempt, field } from "./run";
@@ -375,7 +376,7 @@ export async function useSentPhoto(productId: string, productName: string, _: Ac
     const s = await submission(field(form, "submission"));
     if (s.product_id !== productId) throw new RpcError("That photo is of another product.");
     const image = await storeOwnPhoto(usablePhoto(s), productName, adjustFromForm(form));
-    await withImage(image, () => rpc("admin_set_product_image", { p_id: productId, p_image_url: image, p_credit: null }));
+    await withImage(image, () => setPhoto(productId, form, image, null));
   });
   revalidatePath(`/products/${productId}`);
   revalidatePath("/products");
