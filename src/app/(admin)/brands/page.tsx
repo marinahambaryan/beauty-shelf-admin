@@ -25,7 +25,7 @@ export default async function Brands() {
             <li key={b.id}>
               <details className="variant">
                 <summary>
-                  <span>{b.name}</span>
+                  <span><Link href={`/brands/${b.id}`}>{b.name}</Link></span>
                   <small>
                     {b.product_count === 0 ? "No products" : (
                       <Link href={`/products?q=${encodeURIComponent(b.name)}&status=all`}>

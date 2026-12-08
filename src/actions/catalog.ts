@@ -73,7 +73,7 @@ export async function saveBrand(id: string | null, _: ActionState, form: FormDat
   const result = await attempt(id ? "Saved" : "Brand added", () =>
     rpc("admin_save_brand", { p_id: id, p_name: field(form, "name") }),
   );
-  revalidatePath("/brands");
+  revalidatePath("/brands", "layout");
   return result;
 }
 

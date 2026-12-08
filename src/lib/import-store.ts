@@ -1,7 +1,8 @@
 import "server-only";
 import { findBrandSite, type Found, obfProducts, shopifyProducts, webProducts } from "@/lib/import-sources";
 import type { Checked, Verdict } from "@/lib/product-check";
-import { RpcError } from "@/lib/rpc";
+import { brandFor } from "@/lib/brands";
+import { RpcError, rpc } from "@/lib/rpc";
 import { findBrandPage, isPageAddress, shopListingProducts } from "@/lib/shop-listing";
 import { createClient } from "@/lib/supabase/server";
 import { searchConfigured } from "@/lib/web-search";
@@ -126,7 +127,20 @@ export async function saveSearch(brand: string, words: string, siteInput: string
     .ilike("brand", brand.replace(/[%_\\]/g, "\\$&"))
     .ilike("words", words.replace(/[%_\\]/g, "\\$&"))
     .maybeSingle();
-  const { site, note, found } = await runSearch(brand, words, siteInput ?? existing?.site ?? null);
+  // The brand's own page in the console knows where its products are (D97).
+  const theBrand = await brandFor(brand);
+  const input = siteInput ?? existing?.site ?? theBrand?.shop_pages?.[0] ?? theBrand?.site ?? null;
+  const { site, note, found } = await runSearch(brand, words, input);
+  // And remembers where they came from, for next time.
+  if (theBrand && input) {
+    const isShop = /^https?:\/\//.test(input) || SHOPS.test(siteOf(input) ?? "");
+    const page = isShop && site && /^https:\/\//.test(site) ? site : null;
+    const shopPages = page && !theBrand.shop_pages.includes(page) ? [...theBrand.shop_pages, page] : theBrand.shop_pages;
+    const ownSite = !isShop ? (siteOf(input) ?? theBrand.site) : theBrand.site;
+    if (shopPages !== theBrand.shop_pages || ownSite !== theBrand.site) {
+      await rpc("admin_save_brand_details", { p_id: theBrand.id, p_aliases: theBrand.aliases, p_site: ownSite, p_shop_pages: shopPages }).catch(() => {});
+    }
+  }
 
   let batchId = existing?.id as string | undefined;
   if (batchId) {
@@ -194,11 +208,9 @@ export async function listBatches(): Promise<BatchSummary[]> {
 /** Products of the brand already in the catalogue, by name and by barcode. */
 async function inCatalogue(brand: string) {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("products")
-    .select("id, name, brands!inner(name), product_variants(barcode)")
-    .ilike("brands.name", brand)
-    .limit(2000);
+  const known = await brandFor(brand);
+  const query = supabase.from("products").select("id, name, brands!inner(name), product_variants(barcode)");
+  const { data } = await (known ? query.eq("brand_id", known.id) : query.ilike("brands.name", brand)).limit(2000);
   const names = new Map<string, string>();
   const codes = new Map<string, string>();
   for (const p of (data ?? []) as unknown as { id: string; name: string; product_variants: { barcode: string | null }[] }[]) {
