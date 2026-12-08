@@ -58,12 +58,20 @@ function getSession() {
  * False when the model can't run, or finds nothing that looks like a product.
  */
 export async function removeBackground(px: Uint8ClampedArray, width: number, height: number): Promise<boolean> {
+  const alpha = await modelMask(px, width, height);
+  if (!alpha) return false;
+  for (let i = 0; i < width * height; i++) px[i * 4 + 3] = Math.min(px[i * 4 + 3], alpha[i]);
+  return true;
+}
+
+/** The model's firmed mask (0–255 per pixel), or null when it can't run or finds nothing. */
+export async function modelMask(px: Uint8ClampedArray, width: number, height: number): Promise<Buffer | null> {
   let s: Session;
   try {
     s = await getSession();
   } catch (e) {
     console.error("cut-out model unavailable:", e instanceof Error ? e.message : e);
-    return false;
+    return null;
   }
   const ort = await import("onnxruntime-node");
 
@@ -89,7 +97,7 @@ export async function removeBackground(px: Uint8ClampedArray, width: number, hei
     if (v < min) min = v;
     if (v > max) max = v;
   }
-  if (!(max - min > 1e-3)) return false;
+  if (!(max - min > 1e-3)) return null;
   const small = Buffer.alloc(SIZE * SIZE);
   let covered = 0;
   for (let i = 0; i < mask.length; i++) {
@@ -101,7 +109,7 @@ export async function removeBackground(px: Uint8ClampedArray, width: number, hei
   }
   // Nothing found, or everything: not a product on a background.
   const share = covered / (SIZE * SIZE);
-  if (share < 0.01 || share > 0.97) return false;
+  if (share < 0.01 || share > 0.97) return null;
 
   const alpha = await sharp(small, { raw: { width: SIZE, height: SIZE, channels: 1 } })
     .resize(width, height, { fit: "fill", kernel: "lanczos3" })
@@ -109,8 +117,7 @@ export async function removeBackground(px: Uint8ClampedArray, width: number, hei
     .raw()
     .toBuffer();
   firm(alpha, width, height);
-  for (let i = 0; i < width * height; i++) px[i * 4 + 3] = Math.min(px[i * 4 + 3], alpha[i]);
-  return true;
+  return alpha;
 }
 
 /** Below this the model is guessing at background; from FULL up it's sure it's the product. */

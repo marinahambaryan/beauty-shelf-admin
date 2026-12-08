@@ -1,13 +1,15 @@
 import "server-only";
 import sharp from "sharp";
 import type { Adjust } from "@/lib/adjust";
-import { removeBackground } from "@/lib/segment";
+import { modelMask, removeBackground } from "@/lib/segment";
 
 /**
  * Catalogue photos stand on the app's glass shelf, so they need a transparent background and
  * the product's base at the bottom edge. In order of preference:
  *  1. a photo that is already transparent (a prepared packshot) is kept as it is;
- *  2. otherwise a segmentation model finds the product (lib/segment.ts), on a plain background
+ *  2. a shop's packshot on plain white (or one plain colour) is cut along its outline, which is
+ *     exact even for a white tube on white, and the model only takes away the shadow (D95);
+ *  3. otherwise a segmentation model finds the product (lib/segment.ts), on a plain background
  *     or someone's bathroom counter alike, and leaves shadows behind;
  *  3. if the model can't run, a packshot on one plain colour is flooded in from the edges.
  * Then it's trimmed to the product, with a little air at the sides and top and none below, so
@@ -25,7 +27,7 @@ export type Prepared = {
   body: Buffer;
   type: "image/webp";
   cutOut: boolean;
-  method: "clear" | "plain" | "model" | "none";
+  method: "clear" | "packshot" | "plain" | "model" | "none";
   /** Degrees the product was turned to stand upright (0 when it already did). */
   straightened: number;
   /** How tall the product itself is in the photo, in pixels: small means blurry on the shelf. */
@@ -74,6 +76,7 @@ export async function prepareCatalogImage(input: ArrayBuffer | Buffer, adjust?: 
   if (edges.filter((i) => px[i * 4 + 3] < 16).length / edges.length > 0.5) method = "clear";
   // The model first, even on a plain background: flooding the background colour also takes a
   // white lid on white and keeps grey shadows. Flooding is the fallback when it can't run.
+  else if (await cutPackshot(px, width, height, edges)) method = "packshot";
   else if (await removeBackground(px, width, height)) method = "model";
   else if (removePlainBackground(px, width, height, edges)) method = "plain";
   const cutOut = method !== "none";
@@ -191,6 +194,69 @@ const median = (values: number[]) => {
   const s = [...values].sort((a, b) => a - b);
   return s[Math.floor(s.length / 2)] ?? 0;
 };
+
+/** How close to the background colour a pixel must be to be flooded as background (tight). */
+const OUTLINE = 12;
+
+/**
+ * A shop's packshot: nearly every edge pixel is one plain colour. The background is flooded in
+ * from the edges with a tight tolerance, so the flood stops at the product's outline and a white
+ * product on white stays whole and solid (the model alone left those see-through). The model
+ * then only decides two things: a part the flood got into through a gap (a white cap touching
+ * the white background) is the product, and a pale shadow outside the outline isn't.
+ * False when the photo isn't a plain-background packshot.
+ */
+async function cutPackshot(px: Uint8ClampedArray, width: number, height: number, edges: number[]) {
+  const bg = [0, 1, 2].map((c) => median(edges.map((i) => px[i * 4 + c]))) as [number, number, number];
+  if (edges.filter((i) => distance(px, i, bg) <= OUTLINE).length / edges.length < 0.97) return false;
+  const n = width * height;
+  const isBg = new Uint8Array(n);
+  const queue = new Int32Array(n);
+  let head = 0;
+  let tail = 0;
+  const flood = (i: number) => {
+    if (!isBg[i] && distance(px, i, bg) <= OUTLINE) {
+      isBg[i] = 1;
+      queue[tail++] = i;
+    }
+  };
+  for (const i of edges) flood(i);
+  while (head < tail) {
+    const i = queue[head++];
+    const x = i % width;
+    if (x > 0) flood(i - 1);
+    if (x < width - 1) flood(i + 1);
+    if (i >= width) flood(i - width);
+    if (i + width < n) flood(i + width);
+  }
+  let kept = 0;
+  for (let i = 0; i < n; i++) if (!isBg[i]) kept++;
+  if (kept / n < 0.02 || kept / n > 0.95) return false;
+
+  const model = await modelMask(px, width, height);
+  for (let i = 0; i < n; i++) {
+    let a = isBg[i] ? 0 : 255;
+    if (model) {
+      // Inside a gap the flood leaked through, the model is sure it's product: keep it.
+      if (isBg[i] && model[i] > 200) a = 255;
+      // A pale shadow on the counter: close to the background colour and not product.
+      else if (!isBg[i] && model[i] < 24 && distance(px, i, bg) < 48) a = 0;
+    }
+    px[i * 4 + 3] = a;
+  }
+  // Soften the outline by one pixel, by how far each edge pixel is from the background.
+  for (let i = 0; i < n; i++) {
+    if (px[i * 4 + 3] !== 255) continue;
+    const x = i % width;
+    const out =
+      (x > 0 && px[(i - 1) * 4 + 3] === 0) ||
+      (x < width - 1 && px[(i + 1) * 4 + 3] === 0) ||
+      (i >= width && px[(i - width) * 4 + 3] === 0) ||
+      (i + width < n && px[(i + width) * 4 + 3] === 0);
+    if (out) px[i * 4 + 3] = Math.max(96, Math.min(255, Math.round((255 * distance(px, i, bg)) / 40)));
+  }
+  return true;
+}
 
 /** Makes the plain background transparent, in place. False when the background isn't plain. */
 export function removePlainBackground(px: Uint8ClampedArray, width: number, height: number, edges = edgeIndexes(width, height)) {

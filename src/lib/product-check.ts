@@ -47,7 +47,13 @@ async function lookAt(url: string): Promise<PhotoLook | { url: string; problems:
     // bottle, leave a lot of empty space between them; a person or a hand makes it very wide.
     const { data, info } = await sharp(prepared.body).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     let solid = 0;
-    for (let i = 3; i < data.length; i += 4) if (data[i] > 128) solid++;
+    let faint = 0;
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] > 128) solid++;
+      if (data[i] > 16 && data[i] < 224) faint++;
+    }
+    // A product the cut-out made partly see-through (a white tube on white): washed out.
+    if (faint > (solid + faint) * 0.18) problems.push("The cut-out is see-through in places: the product looks washed out.");
     const fill = solid / (info.width * info.height);
     const ratio = info.width / info.height;
     if (ratio > 1.5) problems.push("It’s wider than tall: maybe several products, a box or a person.");

@@ -79,23 +79,34 @@ type ShopifyProduct = {
   variants?: { title?: string; barcode?: string | null; option1?: string | null }[];
 };
 
-/** Every product of a Shopify shop (two pages of 250 at most). Null when it isn't Shopify. */
+/**
+ * Every product of a Shopify shop, read 50 at a time (a page of 250 with descriptions can pass
+ * the 3 MB we read). Tries the shop's own list, then its "all" collection. Null when neither is
+ * there: it isn't Shopify, or the shop hides the list.
+ */
 export async function shopifyProducts(site: string, brand: string, words: string): Promise<Found[] | null> {
-  const all: ShopifyProduct[] = [];
-  for (const page of [1, 2]) {
-    let data: { products?: ShopifyProduct[] };
-    try {
-      const { html } = await fetchPublicText(`https://${site}/products.json?limit=250&page=${page}`, "application/json");
-      data = JSON.parse(html);
-    } catch {
-      if (page === 1) return null;
-      break;
+  for (const path of ["/products.json", "/collections/all/products.json"]) {
+    const all: ShopifyProduct[] = [];
+    let failed: string | null = null;
+    for (let page = 1; page <= 12; page++) {
+      try {
+        const { html } = await fetchPublicText(`https://${site}${path}?limit=50&page=${page}`, "application/json");
+        const data = JSON.parse(html) as { products?: ShopifyProduct[] };
+        if (!Array.isArray(data.products)) {
+          failed = "no product list";
+          break;
+        }
+        all.push(...data.products);
+        if (data.products.length < 50) break;
+      } catch (e) {
+        failed = e instanceof Error ? e.message : String(e);
+        break;
+      }
     }
-    if (!Array.isArray(data.products)) return page === 1 ? null : all.length ? mapShopify(all, site, brand, words) : null;
-    all.push(...data.products);
-    if (data.products.length < 250) break;
+    if (all.length) return mapShopify(all, site, brand, words);
+    if (failed) console.warn(`shopify list ${site}${path}: ${failed}`);
   }
-  return mapShopify(all, site, brand, words);
+  return null;
 }
 
 /** Shopify serves any width of a photo; 1000 px is plenty for the shelf and stays under 2 MB. */

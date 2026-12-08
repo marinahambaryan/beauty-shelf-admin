@@ -517,7 +517,7 @@ input[type="checkbox"] { accent-color: var(--ink); margin: 0; width: 18px; heigh
 .done { margin-top: 20px; }
 .done ul { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
 .done li { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
-.board-panel { flex: 0 0 330px; position: sticky; top: 16px; display: grid; gap: 14px; padding: 20px; border: 1.5px solid var(--ink); border-radius: 20px; background: var(--ground); }
+.board-panel { flex: 0 0 330px; position: sticky; top: 16px; height: auto; max-height: calc(100dvh - 32px); overflow: auto; box-sizing: border-box; display: grid; align-content: start; gap: 14px; padding: 20px; border: 1.5px solid var(--ink); border-radius: 20px; background: var(--ground); }
 .board-panel h3 { margin: 0; font-size: 19px; line-height: 25px; }
 .board-panel .aside { margin: 0; }
 .board-panel .field input, .board-panel .field select { min-height: 40px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; font: inherit; }
