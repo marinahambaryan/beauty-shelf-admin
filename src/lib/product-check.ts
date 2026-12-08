@@ -121,6 +121,11 @@ async function modelLook(f: Found, photo: Buffer | null): Promise<ModelLook | nu
 /** Results so far, per product and photo, so checking again or switching back is instant. */
 const checked = new Map<string, Checked>();
 
+/** After the cut-out or the rules change: check everything afresh. */
+export function forgetChecks() {
+  checked.clear();
+}
+
 export async function checkFound(f: Found, onlyPhoto?: string | null): Promise<Checked> {
   const cacheKey = `${f.key}|${onlyPhoto ?? "auto"}|${f.name}|${f.category}`;
   const hit = checked.get(cacheKey);

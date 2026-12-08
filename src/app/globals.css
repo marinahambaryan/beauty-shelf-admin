@@ -537,3 +537,5 @@ input[type="checkbox"] { accent-color: var(--ink); margin: 0; width: 18px; heigh
 .publish-row { grid-template-columns: 20px 48px minmax(0, 1fr) auto; }
 .publish-many-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; }
 .review-note { color: var(--danger); }
+.again-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.again .message:empty { display: none; }

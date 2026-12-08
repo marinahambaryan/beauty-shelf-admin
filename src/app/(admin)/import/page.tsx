@@ -63,7 +63,7 @@ export default async function AddFromWeb({ searchParams }: PageProps<"/import">)
         <>
           {/* Fresh from the server after Search again, Add or Skip; edits in between stay as they are. */}
           <ImportBoard
-            key={`${open.batch.id}-${open.batch.searched_at}-${open.items.filter((i) => i.status !== "open").length}`}
+            key={`${open.batch.id}-${open.batch.searched_at}-${open.items.filter((i) => i.status !== "open").length}-${open.items.filter((i) => !i.check).length}`}
             batch={open.batch}
             items={open.items}
           />

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { addItems, checkItem, saveEdits, searchAgain, setSkipped } from "@/actions/import";
+import { addItems, checkItem, recheckBatch, saveEdits, searchAgain, setSkipped } from "@/actions/import";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { CATEGORY_UNKNOWN } from "@/lib/check-words";
 import { CATEGORIES, categoryLabel } from "@/lib/format";
@@ -179,9 +179,14 @@ export function ImportBoard({ batch, items }: { batch: Batch; items: LoadedItem[
               {batch.source_note} {rows.length} found{rows.some((r) => r.check?.ai) ? " · checked by AI" : ""}
             </p>
           </div>
-          <ActionForm action={searchAgain.bind(null, batch.id)} className="again">
-            <SubmitButton variant="secondary">Search again</SubmitButton>
-          </ActionForm>
+          <div className="again-actions">
+            <ActionForm action={recheckBatch.bind(null, batch.id)} className="again">
+              <SubmitButton variant="plain">Check all again</SubmitButton>
+            </ActionForm>
+            <ActionForm action={searchAgain.bind(null, batch.id)} className="again">
+              <SubmitButton variant="secondary">Search again</SubmitButton>
+            </ActionForm>
+          </div>
         </div>
         <div className="pills">
           {rows.some((r) => r.is_new) && <span className="pill">{rows.filter((r) => r.is_new).length} new</span>}

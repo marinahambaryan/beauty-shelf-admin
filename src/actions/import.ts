@@ -8,7 +8,7 @@ import { copyPageImage, storeCutOut } from "@/lib/images";
 import { type Edits, type Item, PREVIEWS, saveSearch, type StoredCheck } from "@/lib/import-store";
 import { shopFromLink } from "@/lib/links";
 import { OBF_CREDIT } from "@/lib/photo-sources";
-import { checkFound } from "@/lib/product-check";
+import { checkFound, forgetChecks } from "@/lib/product-check";
 import { RpcError, rpc } from "@/lib/rpc";
 import { createClient } from "@/lib/supabase/server";
 import { attempt } from "./run";
@@ -239,6 +239,16 @@ export async function addItems(_: ActionState, form: FormData): Promise<ActionSt
       .filter(Boolean)
       .join(" "),
   };
+}
+
+/** Forgets the saved checks of the products still open, so they are all checked again. */
+export async function recheckBatch(batchId: string): Promise<ActionState> {
+  await requireAdmin();
+  const supabase = await createClient();
+  await supabase.from("import_items").update({ check: null }).eq("batch_id", batchId).eq("status", "open");
+  forgetChecks();
+  revalidatePath("/import");
+  return { saved: "Checking again." };
 }
 
 /** Removes a saved search (its products in the catalogue stay). */
