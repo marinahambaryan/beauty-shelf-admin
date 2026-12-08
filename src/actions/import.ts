@@ -39,6 +39,8 @@ function clean(raw: unknown): Found | null {
     category,
     description: str(r.description, 400) || null,
     imageUrl: https(r.imageUrl),
+    images: [],
+    photoIsSnapshot: r.photoIsSnapshot === true,
     variants,
     barcode: str(r.barcode, 14) || null,
     url: https(r.url),

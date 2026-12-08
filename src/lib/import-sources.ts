@@ -1,6 +1,6 @@
 import "server-only";
 import { fetchPageHtml, fetchPublicText } from "@/lib/images";
-import { type Category, guessCategory, parseProductPage, tidyName } from "@/lib/product-page";
+import { type Category, guessCategory, jsonLdObjects, parseProductPage, tidyName } from "@/lib/product-page";
 import { searchShops } from "@/lib/web-search";
 
 /**
@@ -17,6 +17,10 @@ export type Found = {
   category: Category;
   description: string | null;
   imageUrl: string | null;
+  /** Every photo the source has (at most 6), so a cleaner one can be picked. */
+  images: string[];
+  /** Open Beauty Facts photos are people's phone photos, rarely clean enough for the shelf. */
+  photoIsSnapshot: boolean;
   /** Shades or sizes, with a barcode when the source has one. */
   variants: { label: string; barcode: string | null }[];
   /** For a product without shades. */
@@ -39,12 +43,29 @@ const matchesWords = (words: string, ...texts: (string | null)[]) => {
   return terms.every((t) => hay.includes(t));
 };
 
-/** The brand's own site: the first search result whose address carries the brand's name. */
-export async function findBrandSite(brand: string): Promise<string | null> {
-  const results = await searchShops(`${brand} official site`).catch(() => []);
+/** Shops that sell many brands: a page there is a listing or someone else's shop, not the brand. */
+const RETAILERS =
+  /(^|\.)(amazon|ebay|walmart|target|boots|sephora|ulta|cultbeauty|lookfantastic|stylevana|yesstyle|oliveyoung|lyko|notino|douglas|beautybay|editorialist|boozyshop|koreanskincare|jolse|sokoglam|asos|selfridges|harrods|nordstrom|macys|feelunique|superdrug|allbeauty|dermstore|spacenk|net-a-porter|aliexpress|temu|shein|iherb|bol|zalando|wildberries|ozon|goldapple)\./i;
+
+/**
+ * The brand's own site. First its likely addresses (anua.com, anua.global…), checked for a
+ * Shopify product list; then a web search, keeping only an address that is the brand's name.
+ */
+export async function findBrandSite(brand: string): Promise<{ site: string; shopify: Found[] | null } | null> {
   const b = squash(brand);
-  const own = results.find((r) => squash(r.host).includes(b) || (b.length > 4 && b.includes(squash(r.host.split(".")[0] ?? ""))));
-  return own ? own.host : null;
+  if (b.length < 2) return null;
+  const guesses = [`${b}.com`, `${b}.global`, `${b}.us`, `${b}.co`, `${b}beauty.com`, `${b}skin.com`, `${b}cosmetics.com`, `${b}.co.uk`];
+  const tried = await Promise.all(guesses.map((site) => shopifyProducts(site, brand, "").then((found) => ({ site, found }))));
+  const hit = tried.find((t) => t.found && t.found.length > 0);
+  if (hit) return { site: hit.site, shopify: hit.found };
+
+  const results = await searchShops(`${brand} official website`).catch(() => []);
+  const own = results.find((r) => {
+    if (RETAILERS.test(r.host)) return false;
+    const label = squash(r.host.replace(/^(www|us|en|global|shop)\./, "").split(".")[0] ?? "");
+    return label === b || (label.startsWith(b) && label.length - b.length <= 9);
+  });
+  return own ? { site: own.host.replace(/^www\./, ""), shopify: null } : null;
 }
 
 type ShopifyProduct = {
@@ -98,8 +119,8 @@ function mapShopify(products: ShopifyProduct[], site: string, brand: string, wor
     if (!name) continue;
     const description = text(p.body_html);
     if (words && !matchesWords(words, name, p.product_type ?? null, description)) continue;
-    // Gift cards, bundles and samples aren't shelf products.
-    if (/gift ?card|e-?gift|bundle|sample|mystery|subscription/i.test(`${name} ${p.product_type ?? ""}`)) continue;
+    // Gift cards, sets and samples aren't one product standing on a shelf.
+    if (/gift ?card|e-?gift|bundle|sample|mystery|subscription|\b(set|duo|trio|kit|routine|collection)\b|\bpouch\b|\bmerch/i.test(`${name} ${p.product_type ?? ""}`)) continue;
     const real = (p.variants ?? []).filter((v) => v.title && !/^default title$/i.test(v.title));
     out.push({
       key: `site:${site}:${p.handle ?? name}`,
@@ -109,6 +130,8 @@ function mapShopify(products: ShopifyProduct[], site: string, brand: string, wor
       category: guessCategory(p.product_type, name, description) ?? "other",
       description,
       imageUrl: sized(p.images?.[0]?.src),
+      images: (p.images ?? []).slice(0, 6).map((i) => sized(i.src)).filter((u): u is string => Boolean(u)),
+      photoIsSnapshot: false,
       variants: real.slice(0, 30).map((v) => ({ label: text(v.title, 80) ?? "", barcode: barcode(v.barcode) })).filter((v) => v.label),
       barcode: real.length ? null : barcode(p.variants?.[0]?.barcode),
       url: p.handle ? `https://${site}/products/${p.handle}` : null,
@@ -166,6 +189,8 @@ export async function obfProducts(brand: string, words: string): Promise<Found[]
       category: guessCategory(p.categories, name, p.generic_name) ?? "other",
       description: text(p.generic_name),
       imageUrl: p.image_front_url?.startsWith("https://") ? p.image_front_url : null,
+      images: p.image_front_url?.startsWith("https://") ? [p.image_front_url] : [],
+      photoIsSnapshot: true,
       variants: [],
       barcode: barcode(p.code),
       url: p.code ? `https://world.openbeautyfacts.org/product/${p.code}` : null,
@@ -175,13 +200,22 @@ export async function obfProducts(brand: string, words: string): Promise<Found[]
   return out;
 }
 
-/** Product pages on the brand's site found with a web search, read like "Add from a link". */
-export async function webProducts(site: string | null, brand: string, words: string): Promise<Found[]> {
-  const query = site ? `site:${site} ${words || brand}` : `${brand} ${words}`.trim();
-  const results = await searchShops(query).catch(() => []);
+/** A page that is one product: not a brand page, a listing, a blog post or a search. */
+const LISTING = /\/(c|brands?|collections?(?!\/[^/]+\/products)|category|categories|blogs?|news|pages|search|shop-all)(\/|$|\?)/i;
+const hasProductData = (html: string) =>
+  jsonLdObjects(html).some((o) => [o["@type"]].flat().some((t) => t === "Product" || t === "ProductGroup"));
+
+/**
+ * Product pages on the brand's own site found with a web search, read like "Add from a link".
+ * Only pages that describe one product in schema.org data; never other shops' pages.
+ */
+export async function webProducts(site: string, brand: string, words: string): Promise<Found[]> {
+  const results = await searchShops(`site:${site} ${words || brand}`).catch(() => []);
+  const own = results.filter((r) => r.host.replace(/^www\./, "").endsWith(site) && !LISTING.test(new URL(r.url).pathname));
   const pages = await Promise.allSettled(
-    results.slice(0, 8).map(async (r) => {
+    own.slice(0, 8).map(async (r) => {
       const { html, url } = await fetchPageHtml(r.url);
+      if (!hasProductData(html)) throw new Error("not a product page");
       return { product: parseProductPage(html, url.href), url: url.href };
     }),
   );
@@ -198,6 +232,8 @@ export async function webProducts(site: string | null, brand: string, words: str
       category: p.category ?? "other",
       description: null,
       imageUrl: p.imageUrl,
+      images: p.images.length ? p.images : [p.imageUrl],
+      photoIsSnapshot: false,
       variants: p.variants.map((label) => ({ label, barcode: null })),
       barcode: p.variants.length ? null : p.barcode,
       url,

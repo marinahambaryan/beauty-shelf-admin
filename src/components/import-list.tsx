@@ -21,11 +21,13 @@ const SOURCE: Record<Found["source"], string> = {
  */
 export function ImportList({ rows }: { rows: Row[] }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [edits, setEdits] = useState<Record<string, { name?: string; category?: string }>>({});
+  const [edits, setEdits] = useState<Record<string, { name?: string; category?: string; photo?: string | null }>>({});
+  // Open Beauty Facts photos are phone snapshots: none unless one is picked on purpose.
+  const photoOf = (r: Row) => (edits[r.key] && "photo" in edits[r.key] ? edits[r.key].photo ?? null : r.photoIsSnapshot ? null : r.imageUrl);
   const fresh = rows.filter((r) => !r.existingId);
   const items = fresh
     .filter((r) => picked.has(r.key))
-    .map((r) => ({ ...r, name: edits[r.key]?.name ?? r.name, category: edits[r.key]?.category ?? r.category }));
+    .map((r) => ({ ...r, images: [], name: edits[r.key]?.name ?? r.name, category: edits[r.key]?.category ?? r.category, imageUrl: photoOf(r) }));
   const toggle = (key: string) =>
     setPicked((s) => {
       const next = new Set(s);
@@ -33,7 +35,7 @@ export function ImportList({ rows }: { rows: Row[] }) {
       else next.add(key);
       return next;
     });
-  const edit = (key: string, change: { name?: string; category?: string }) =>
+  const edit = (key: string, change: { name?: string; category?: string; photo?: string | null }) =>
     setEdits((all) => ({ ...all, [key]: { ...all[key], ...change } }));
 
   if (rows.length === 0) return <p className="aside">Nothing found. Check the brand&rsquo;s spelling, or paste its site.</p>;
@@ -71,9 +73,9 @@ export function ImportList({ rows }: { rows: Row[] }) {
                 />
               </label>
               <span className="import-thumb">
-                {r.imageUrl ? (
+                {photoOf(r) ? (
                   // eslint-disable-next-line @next/next/no-img-element -- remote photos, shown to choose from
-                  <img src={r.imageUrl} alt="" referrerPolicy="no-referrer" loading="lazy" />
+                  <img src={photoOf(r) ?? ""} alt="" referrerPolicy="no-referrer" loading="lazy" />
                 ) : (
                   <span className="aside">No photo</span>
                 )}
@@ -101,6 +103,24 @@ export function ImportList({ rows }: { rows: Row[] }) {
                     </>
                   )}
                 </small>
+                {on && r.images.length > 0 && (
+                  <div className="import-photos" role="radiogroup" aria-label={`Photo for ${r.name}`}>
+                    {r.images.map((src, i) => (
+                      <label key={src} className="import-photo">
+                        <input type="radio" checked={photoOf(r) === src} onChange={() => edit(r.key, { photo: src })} aria-label={`Photo ${i + 1}`} />
+                        {/* eslint-disable-next-line @next/next/no-img-element -- remote photos, shown to choose from */}
+                        <img src={src} alt="" referrerPolicy="no-referrer" loading="lazy" />
+                      </label>
+                    ))}
+                    <label className="import-photo import-photo-none">
+                      <input type="radio" checked={photoOf(r) === null} onChange={() => edit(r.key, { photo: null })} />
+                      <span>No photo</span>
+                    </label>
+                  </div>
+                )}
+                {r.photoIsSnapshot && r.imageUrl && (
+                  <small>Open Beauty Facts has only a phone photo{on ? ": pick it only if it’s clean" : ""}.</small>
+                )}
                 {r.variants.length > 0 && (
                   <small className="import-shades">{r.variants.slice(0, 8).map((v) => v.label).join(", ")}{r.variants.length > 8 ? "…" : ""}</small>
                 )}

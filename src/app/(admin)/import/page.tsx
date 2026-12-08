@@ -51,18 +51,25 @@ export default async function AddFromWeb({ searchParams }: PageProps<"/import">)
   let siteNote: string | null = null;
   let found: Found[] = [];
   if (brand) {
-    site = siteOf(siteInput) ?? (searchConfigured() ? await findBrandSite(brand) : null);
-    const [fromSite, fromObf] = await Promise.all([
-      site ? shopifyProducts(site, brand, words) : Promise.resolve(null),
+    const typed = siteOf(siteInput);
+    const [brandSite, fromObf] = await Promise.all([
+      typed ? Promise.resolve({ site: typed, shopify: null }) : findBrandSite(brand),
       obfProducts(brand, words),
     ]);
-    // Not a Shopify shop: read product pages found on its site instead.
-    const fromWeb = fromSite === null && searchConfigured() ? await webProducts(site, brand, words) : [];
+    site = brandSite?.site ?? null;
+    // Its whole Shopify list (already read when found by its address), narrowed to the words.
+    const fromSite = site
+      ? brandSite?.shopify && !words
+        ? brandSite.shopify
+        : await shopifyProducts(site, brand, words)
+      : null;
+    // Not a Shopify shop: read product pages found on its own site instead.
+    const fromWeb = site && fromSite === null && searchConfigured() ? await webProducts(site, brand, words) : [];
     siteNote = !site
-      ? "Couldn’t find the brand’s own site. Paste its address to read its shop."
+      ? "Couldn’t find the brand’s own site, so only Open Beauty Facts was searched. Paste the site’s address to read its shop."
       : fromSite
-        ? `Read every product on ${site}.`
-        : `${site} doesn’t list its products openly, so these are pages found on it.`;
+        ? `Read every product on ${site}, the brand’s own shop.`
+        : `${site} doesn’t list its products openly, so these are product pages found on it.`;
     // The brand's own shop first; Open Beauty Facts adds what it doesn't have (and barcodes).
     const seen = new Set<string>();
     found = [...(fromSite ?? []), ...fromWeb, ...fromObf].filter((f) => {
