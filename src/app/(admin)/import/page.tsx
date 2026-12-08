@@ -6,7 +6,7 @@ import { PageTitle } from "@/components/fields";
 import { ActionForm, ConfirmButton, SubmitButton } from "@/components/form";
 import { ImportBoard } from "@/components/import-board";
 import { formatDate, textParam } from "@/lib/format";
-import { listBatches, loadBatch } from "@/lib/import-store";
+import { listBatches, loadBatch, siteOf } from "@/lib/import-store";
 
 export const metadata: Metadata = { title: "Add from the web" };
 
@@ -42,7 +42,7 @@ export default async function AddFromWeb({ searchParams }: PageProps<"/import">)
         <ActionForm action={searchBrand} className="import-search">
           <input name="brand" required maxLength={120} placeholder="Brand, e.g. Round Lab" aria-label="Brand" />
           <input name="words" maxLength={120} placeholder="Only these (optional)" aria-label="Only these words" />
-          <input name="site" maxLength={200} placeholder="Its site (optional)" aria-label="The brand's site" />
+          <input name="site" maxLength={200} placeholder="Its site or a shop’s page (optional)" aria-label="The brand's site, or a shop's page for the brand" />
           <SubmitButton variant="secondary">Find products</SubmitButton>
         </ActionForm>
       </div>
@@ -52,7 +52,7 @@ export default async function AddFromWeb({ searchParams }: PageProps<"/import">)
           {batches.map((b) => (
             <Link key={b.id} href={`/import?batch=${b.id}`} className="batch" aria-current={b.id === batchId ? "page" : undefined}>
               <b>{b.brand}{b.words ? ` · ${b.words}` : ""}</b>
-              <span className="aside">{[b.site, formatDate(b.searched_at)].filter(Boolean).join(" · ")}</span>
+              <span className="aside">{[siteOf(b.site), formatDate(b.searched_at)].filter(Boolean).join(" · ")}</span>
               <span>{progress(b)}</span>
             </Link>
           ))}

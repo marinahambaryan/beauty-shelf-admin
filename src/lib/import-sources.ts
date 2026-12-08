@@ -11,7 +11,7 @@ import { searchShops } from "@/lib/web-search";
  */
 export type Found = {
   key: string;
-  source: "site" | "obf" | "web";
+  source: "site" | "obf" | "web" | "shop";
   brand: string;
   name: string;
   category: Category;

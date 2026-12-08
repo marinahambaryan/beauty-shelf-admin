@@ -13,7 +13,7 @@ import type { Verdict } from "@/lib/product-check";
 type Batch = { id: string; brand: string; words: string; site: string | null; source_note: string | null; searched_at: string };
 type Row = LoadedItem & { checking?: boolean; error?: string };
 
-const SOURCE: Record<Found["source"], string> = { site: "Brand’s shop", obf: "Open Beauty Facts", web: "Brand’s page" };
+const SOURCE: Record<Found["source"], string> = { site: "Brand’s shop", obf: "Open Beauty Facts", web: "Brand’s page", shop: "Shop’s page" };
 const AT_ONCE = 3;
 const MAX_ADD = 60;
 

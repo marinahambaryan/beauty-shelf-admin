@@ -2,6 +2,7 @@ import "server-only";
 import { findBrandSite, type Found, obfProducts, shopifyProducts, webProducts } from "@/lib/import-sources";
 import type { Checked, Verdict } from "@/lib/product-check";
 import { RpcError } from "@/lib/rpc";
+import { findBrandPage, isPageAddress, shopListingProducts } from "@/lib/shop-listing";
 import { createClient } from "@/lib/supabase/server";
 import { searchConfigured } from "@/lib/web-search";
 
@@ -53,8 +54,37 @@ export function siteOf(input: string | null | undefined) {
   }
 }
 
+/** Shops that sell many brands: given one, its page for the brand is read (D96). */
+const SHOPS = /(^|\.)(yesstyle|stylevana|oliveyoung|sephora|ulta|cultbeauty|lookfantastic|boots|notino|douglas|beautybay|jolse|sokoglam|dermstore|spacenk|amazon|iherb|goldapple|letu|wildberries|ozon)\./i;
+
+/** The brand at a shop: its brand page there (pasted, or found), every product on it, plus Open Beauty Facts. */
+async function runShopSearch(brand: string, words: string, input: string) {
+  const problems: string[] = [];
+  const page = isPageAddress(input) ? (/^https?:\/\//.test(input) ? input : `https://${input}`) : await findBrandPage(input, brand);
+  const host = siteOf(input) ?? input;
+  const [shop, fromObf] = await Promise.all([
+    page ? shopListingProducts(page, brand, words, problems) : Promise.resolve({ found: [], pages: 0, links: 0 }),
+    obfProducts(brand, words),
+  ]);
+  const note = !page
+    ? `Couldn’t find ${brand}’s page on ${host}. Paste the address of that page (where the shop lists ${brand}’s products).`
+    : shop.found.length
+      ? `Read ${shop.found.length} of ${brand}’s products from ${shop.pages === 1 ? "its page" : `${shop.pages} pages`} on ${host} (${shop.links} product links; bundles, sets and minis left out).`
+      : `Nothing could be read from ${brand}’s page on ${host}${problems[0] ? `: ${problems[0]}` : "."} These come from Open Beauty Facts.`;
+  const seen = new Set<string>();
+  const found = [...shop.found, ...fromObf].filter((f) => {
+    const k = squash(f.name);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  return { site: page ?? host, note, found };
+}
+
 /** The three sources, best first, without repeats (D92). */
 async function runSearch(brand: string, words: string, siteInput: string | null) {
+  // A shop that sells many brands, or a page address: read the brand's page there (D96).
+  if (siteInput && (SHOPS.test(siteOf(siteInput) ?? "") || isPageAddress(siteInput))) return runShopSearch(brand, words, siteInput);
   const typed = siteOf(siteInput);
   const [brandSite, fromObf] = await Promise.all([
     typed ? Promise.resolve({ site: typed, shopify: null }) : findBrandSite(brand),

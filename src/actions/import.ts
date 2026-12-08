@@ -197,6 +197,7 @@ export async function addItems(_: ActionState, form: FormData): Promise<ActionSt
       const { data: only } = await supabase.from("product_variants").select("id").eq("product_id", id).eq("is_default", true).maybeSingle();
       if (only) await rpc("admin_save_variant", { p_id: only.id, p_product_id: id, p_kind: "shade", p_barcode: code }).catch(() => {});
     }
+    // The brand's page or a shop's page: a Where to buy link either way.
     if (f.url && f.source !== "obf") {
       await rpc("admin_save_product_link", { p_id: null, p_product_id: id, p_url: f.url, p_shop: shopFromLink(f.url) }).catch(() => {});
     }
