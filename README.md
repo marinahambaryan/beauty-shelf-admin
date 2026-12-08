@@ -58,6 +58,7 @@ Then add the first admin. With `.env.local` pointing at the project:
 npm run create-admin -- you@example.com           # an account that exists (signed up in the app)
 npm run create-admin -- you@example.com --create  # or create the account too
 npm run create-admin -- --list                    # who the admins are
+npm run create-admin -- you@example.com --remove  # no longer an admin (the account stays)
 ```
 
 It asks for the project's secret key (Dashboard → Project Settings → API keys; or set `SUPABASE_SECRET_KEY`) and never saves it. Or, in the SQL editor:

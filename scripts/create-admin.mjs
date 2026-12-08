@@ -5,6 +5,7 @@
 //   npm run create-admin -- you@example.com --create   creates the account if it doesn't, with a
 //                                                      password you type (or one made for you)
 //   npm run create-admin -- --list                     lists the admins
+//   npm run create-admin -- you@example.com --remove   stops them being an admin (the account stays)
 //
 // The project is the one in .env.local (NEXT_PUBLIC_SUPABASE_URL), or SUPABASE_URL if set.
 // Adding an admin needs the project's secret key (Dashboard → Project Settings → API keys:
@@ -17,9 +18,10 @@ import { createInterface } from 'node:readline';
 const args = process.argv.slice(2);
 const list = args.includes('--list');
 const create = args.includes('--create');
+const remove = args.includes('--remove');
 const email = args.find((a) => !a.startsWith('--'))?.trim().toLowerCase();
 if (!list && !email?.includes('@')) {
-  console.error('Usage: npm run create-admin -- <email> [--create]   or   npm run create-admin -- --list');
+  console.error('Usage: npm run create-admin -- <email> [--create | --remove]   or   npm run create-admin -- --list');
   process.exit(1);
 }
 
@@ -116,6 +118,24 @@ try {
   }
 
   let user = (await allUsers()).find((u) => u.email?.toLowerCase() === email);
+  if (remove) {
+    if (!user) {
+      console.error(`No account for ${email}.`);
+      process.exit(1);
+    }
+    const admins = await call('/rest/v1/admins?select=user_id');
+    if (!admins.some((a) => a.user_id === user.id)) {
+      console.log(`${email} isn't an admin.`);
+      process.exit(0);
+    }
+    if (admins.length === 1) {
+      console.error(`${email} is the only admin. Make another one first, so someone can still sign in to the console.`);
+      process.exit(1);
+    }
+    await call(`/rest/v1/admins?user_id=eq.${user.id}`, { method: 'DELETE', prefer: 'return=minimal' });
+    console.log(`${email} is no longer an admin. Their app account and shelf stay as they are.`);
+    process.exit(0);
+  }
   if (!user) {
     if (!create) {
       console.error(`No account for ${email}. Sign up in the app first, or run again with --create.`);
