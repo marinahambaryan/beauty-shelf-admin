@@ -3,7 +3,7 @@ import { findBrandSite, type Found, obfProducts, shopifyProducts, webProducts } 
 import type { Checked, Verdict } from "@/lib/product-check";
 import { brandFor } from "@/lib/brands";
 import { RpcError, rpc } from "@/lib/rpc";
-import { findBrandPage, isPageAddress, shopListingProducts } from "@/lib/shop-listing";
+import { findBrandPage, isPageAddress, leftSummary, shopListingProducts } from "@/lib/shop-listing";
 import { createClient } from "@/lib/supabase/server";
 import { searchConfigured } from "@/lib/web-search";
 
@@ -16,7 +16,7 @@ export const PREVIEWS = "import-previews";
 
 export type Edits = { name?: string; category?: Found["category"]; verdict?: Verdict; photo?: string | null };
 export type StoredCheck = Omit<Checked, "preview"> & { previewPath: string | null };
-export type ItemStatus = "open" | "added" | "held" | "skipped";
+export type ItemStatus = "open" | "added" | "held" | "skipped" | "left";
 export type Item = {
   id: string;
   key: string;
@@ -64,13 +64,13 @@ async function runShopSearch(brand: string, words: string, input: string) {
   const page = isPageAddress(input) ? (/^https?:\/\//.test(input) ? input : `https://${input}`) : await findBrandPage(input, brand);
   const host = siteOf(input) ?? input;
   const [shop, fromObf] = await Promise.all([
-    page ? shopListingProducts(page, brand, words, problems) : Promise.resolve({ found: [], pages: 0, links: 0 }),
+    page ? shopListingProducts(page, brand, words, problems) : Promise.resolve({ found: [] as Found[], left: [] as Found[], pages: 0, links: 0 }),
     obfProducts(brand, words),
   ]);
   const note = !page
     ? `Couldn’t find ${brand}’s page on ${host}. Paste the address of that page (where the shop lists ${brand}’s products).`
     : shop.found.length
-      ? `Read ${shop.found.length} of ${brand}’s products from ${shop.pages === 1 ? "its page" : `${shop.pages} pages`} on ${host} (${shop.links} product links; bundles, sets and minis left out).`
+      ? `${shop.links} product links on ${host}${shop.pages > 1 ? ` (${shop.pages} pages)` : ""}: ${shop.found.length} products${shop.left.length ? ` · left out ${leftSummary(shop.left)}` : ""}.${problems.find((p) => /refused/.test(p)) ? " Some pages refused us." : ""}`
       : `Nothing could be read from ${brand}’s page on ${host}${problems[0] ? `: ${problems[0]}` : "."} These come from Open Beauty Facts.`;
   const seen = new Set<string>();
   const found = [...shop.found, ...fromObf].filter((f) => {
@@ -79,7 +79,7 @@ async function runShopSearch(brand: string, words: string, input: string) {
     seen.add(k);
     return true;
   });
-  return { site: page ?? host, note, found };
+  return { site: page ?? host, note, found, left: shop.left };
 }
 
 /** The three sources, best first, without repeats (D92). */
@@ -112,7 +112,7 @@ async function runSearch(brand: string, words: string, siteInput: string | null)
     seen.add(k);
     return true;
   });
-  return { site, note, found };
+  return { site, note, found, left: [] as Found[] };
 }
 
 /**
@@ -130,7 +130,7 @@ export async function saveSearch(brand: string, words: string, siteInput: string
   // The brand's own page in the console knows where its products are (D97).
   const theBrand = await brandFor(brand);
   const input = siteInput ?? existing?.site ?? theBrand?.shop_pages?.[0] ?? theBrand?.site ?? null;
-  const { site, note, found } = await runSearch(brand, words, input);
+  const { site, note, found, left } = await runSearch(brand, words, input);
   // And remembers where they came from, for next time.
   if (theBrand && input) {
     const isShop = /^https?:\/\//.test(input) || SHOPS.test(siteOf(input) ?? "");
@@ -158,16 +158,24 @@ export async function saveSearch(brand: string, words: string, siteInput: string
     batchId = data.id as string;
   }
 
-  const { data: had } = await supabase.from("import_items").select("key").eq("batch_id", batchId);
-  const keys = new Set((had ?? []).map((r) => r.key as string));
+  const { data: had } = await supabase.from("import_items").select("key, status").eq("batch_id", batchId);
+  const statusOf = new Map((had ?? []).map((r) => [r.key as string, r.status as ItemStatus]));
   await supabase.from("import_items").update({ is_new: false }).eq("batch_id", batchId);
-  const known = found.filter((f) => keys.has(f.key)).map((f) => ({ batch_id: batchId, key: f.key, found: f }));
-  const fresh = found.filter((f) => !keys.has(f.key)).map((f) => ({ batch_id: batchId, key: f.key, found: f, is_new: Boolean(existing) }));
+  const known = found.filter((f) => statusOf.has(f.key)).map((f) => ({ batch_id: batchId, key: f.key, found: f }));
+  const fresh = found.filter((f) => !statusOf.has(f.key)).map((f) => ({ batch_id: batchId, key: f.key, found: f, is_new: Boolean(existing) }));
   if (known.length) await supabase.from("import_items").upsert(known, { onConflict: "batch_id,key" });
+  // Left out before, a product now: back to deciding.
+  const back = found.filter((f) => statusOf.get(f.key) === "left").map((f) => f.key);
+  if (back.length) await supabase.from("import_items").update({ status: "open" }).eq("batch_id", batchId).in("key", back);
   if (fresh.length) {
     const { error } = await supabase.from("import_items").insert(fresh);
     if (error) throw new RpcError("The products found couldn’t be saved. Try again.");
   }
+  // What was left out, with why; one the admin already brought in keeps its status.
+  const leftKnown = left.filter((f) => statusOf.has(f.key) && statusOf.get(f.key) === "left").map((f) => ({ batch_id: batchId, key: f.key, found: f }));
+  const leftFresh = left.filter((f) => !statusOf.has(f.key) && !found.some((x) => x.key === f.key)).map((f) => ({ batch_id: batchId, key: f.key, found: f, status: "left" }));
+  if (leftKnown.length) await supabase.from("import_items").upsert(leftKnown, { onConflict: "batch_id,key" });
+  if (leftFresh.length) await supabase.from("import_items").insert(leftFresh);
   return { batchId, added: existing ? fresh.length : 0 };
 }
 
@@ -192,9 +200,10 @@ export async function listBatches(): Promise<BatchSummary[]> {
   return batches.map((b) => {
     const mine = (items ?? []).filter((i) => i.batch_id === b.id) as { status: ItemStatus; check: StoredCheck | null; edits: Edits }[];
     const open = mine.filter((i) => i.status === "open");
+    const kept = mine.filter((i) => i.status !== "left");
     return {
       ...(b as Omit<BatchSummary, "found" | "added" | "held" | "skipped" | "approved" | "look" | "unchecked">),
-      found: mine.length,
+      found: kept.length,
       added: mine.filter((i) => i.status === "added").length,
       held: mine.filter((i) => i.status === "held").length,
       skipped: mine.filter((i) => i.status === "skipped").length,

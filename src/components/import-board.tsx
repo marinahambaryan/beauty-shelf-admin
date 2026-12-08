@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { addItems, checkItem, recheckBatch, saveEdits, searchAgain, setSkipped } from "@/actions/import";
+import { addItems, checkItem, includeLeft, recheckBatch, saveEdits, searchAgain, setSkipped } from "@/actions/import";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { CATEGORY_UNKNOWN } from "@/lib/check-words";
 import { CATEGORIES, categoryLabel } from "@/lib/format";
@@ -15,6 +15,15 @@ type Row = LoadedItem & { checking?: boolean; error?: string };
 
 const SOURCE: Record<Found["source"], string> = { site: "Brand’s shop", obf: "Open Beauty Facts", web: "Brand’s page", shop: "Shop’s page" };
 const AT_ONCE = 3;
+const LEFT_WORDS = {
+  bundle: "Bundles or sets",
+  mini: "Minis of a product that’s also here",
+  duplicate: "The same product again",
+  other_brand: "Other brands",
+  no_data: "Pages without a name or photo",
+  unreadable: "Pages that couldn’t be read",
+  words: "Not matching your words",
+} as const;
 const MAX_ADD = 60;
 
 /**
@@ -87,7 +96,11 @@ export function ImportBoard({ batch, items }: { batch: Batch; items: LoadedItem[
   const open = useMemo(() => rows.filter((r) => r.status === "open" && !r.existingId), [rows]);
   const look = open.filter((r) => verdictOf(r) !== "approved");
   const approved = open.filter((r) => verdictOf(r) === "approved");
-  const done = rows.filter((r) => r.status !== "open" || r.existingId);
+  const done = rows.filter((r) => (r.status !== "open" && r.status !== "left") || (r.status === "open" && r.existingId));
+  const left = rows.filter((r) => r.status === "left");
+  const leftGroups = (["bundle", "mini", "duplicate", "other_brand", "no_data", "unreadable", "words"] as const)
+    .map((reason) => ({ reason, list: left.filter((r) => r.found.leftReason === reason) }))
+    .filter((g) => g.list.length);
   const ticked = open.filter((r) => ticks.has(r.id));
   const selected = rows.find((r) => r.id === sel) ?? look[0] ?? approved[0] ?? null;
   const checking = open.filter((r) => r.checking || !r.check).length;
@@ -106,6 +119,13 @@ export function ImportBoard({ batch, items }: { batch: Batch; items: LoadedItem[
     setTicks(new Set());
     startSaving(() => {
       void setSkipped(ids, true);
+    });
+  };
+  // The page reloads with them open, and checks them like any product not checked yet.
+  const bringIn = (ids: string[]) => {
+    setRows((all) => all.map((r) => (ids.includes(r.id) ? { ...r, status: "open", check: null } : r)));
+    startSaving(() => {
+      void includeLeft(ids);
     });
   };
   const unskip = (id: string) => {
@@ -176,7 +196,7 @@ export function ImportBoard({ batch, items }: { batch: Batch; items: LoadedItem[
               {batch.words ? ` · ${batch.words}` : ""}
             </h2>
             <p className="aside">
-              {batch.source_note} {rows.length} found{rows.some((r) => r.check?.ai) ? " · checked by AI" : ""}
+              {batch.source_note}{rows.some((r) => r.check?.ai) ? " Checked by AI." : ""}
             </p>
           </div>
           <div className="again-actions">
@@ -249,6 +269,40 @@ export function ImportBoard({ batch, items }: { batch: Batch; items: LoadedItem[
           </p>
           <SubmitButton>{ticked.length ? `Add ${toAdd.length} ticked` : `Add ${toAdd.length} to the catalogue`}</SubmitButton>
         </ActionForm>
+
+        {left.length > 0 && (
+          <details className="done left-out">
+            <summary>Left out by the search · {left.length}</summary>
+            <p className="aside">Links on the shop’s page that didn’t become products, and why. Add one anyway to decide on it like the others.</p>
+            {leftGroups.map((g) => (
+              <div key={g.reason} className="left-group">
+                <div className="left-head">
+                  <h4>{LEFT_WORDS[g.reason]} · {g.list.length}</h4>
+                  {g.reason !== "unreadable" && g.reason !== "other_brand" && (
+                    <button type="button" className="text-button" onClick={() => bringIn(g.list.map((r) => r.id))}>Add all {g.list.length} anyway</button>
+                  )}
+                </div>
+                <ul>
+                  {g.list.map((r) => (
+                    <li key={r.id}>
+                      <span className="left-name">
+                        {r.found.url ? (
+                          <a href={r.found.url} target="_blank" rel="noreferrer noopener">{r.found.name}</a>
+                        ) : (
+                          r.found.name
+                        )}
+                        {r.found.leftDetail && <small className="aside"> · {r.found.leftDetail.length > 60 ? `${r.found.leftDetail.slice(0, 60)}…` : r.found.leftDetail}</small>}
+                      </span>
+                      {g.reason !== "unreadable" && (
+                        <button type="button" className="text-button" onClick={() => bringIn([r.id])}>Add anyway</button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </details>
+        )}
 
         {done.length > 0 && (
           <details className="done">

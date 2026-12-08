@@ -1,6 +1,6 @@
 import "server-only";
 import { fetchPageHtml } from "@/lib/images";
-import type { Found } from "@/lib/import-sources";
+import type { Found, LeftReason } from "@/lib/import-sources";
 import { jsonLdObjects, parseProductPage } from "@/lib/product-page";
 import { searchShops } from "@/lib/web-search";
 
@@ -21,8 +21,11 @@ const localeOf = (path: string) => LOCALE.exec(path)?.[1]?.toLowerCase() ?? null
 /** Paths that are one product, on the shops people buy beauty from. */
 const PRODUCT_PATH = /\/(products?|p|dp|item|items|goods|prd|product-detail)\/|info\.html|pid\.\d|-p-\d|\/\d{6,}(\/|$|\.html)|\.html$/i;
 const LISTING_PATH = /\/(c|brands?|collections?|category|categories|search|blogs?|cart|account|login|help|pages)(\/|$|\?)|list\.html|\/(shop-all|all-products)(\/|$)/i;
-/** Not one product standing on a shelf. */
-const NOT_ONE = /\b(bundle|set|duo|trio|kit|mini|minis|sample|samples|travel size|refill only|\d+\s?pcs|\d+\s?pack|pack of \d+|gift|mystery|box)\b/i;
+/** Several products, or not a product: never one product standing on a shelf. */
+const NOT_ONE = /\b(bundle|set|duo|trio|kit|sample|samples|refill only|\d+\s?pcs|\d+\s?pack|twin pack|pack of \d+|gift|mystery|box)\b/i;
+/** A small size: left out only when the full size is on the page too. */
+const MINI = /\b(mini|minis|travel size|travel-size|deluxe sample|trial size)\b/i;
+const withoutMini = (name: string) => name.replace(MINI, " ").replace(/\b(yesstyle exclusive|exclusive)\b/gi, " ");
 
 /** Whether the admin's address is a page (a brand page) or only a shop's address. */
 export function isPageAddress(input: string) {
@@ -127,12 +130,40 @@ async function inTurns<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>) {
   return out;
 }
 
+/** Every link's outcome, in a line: "102 links: 13 added · 41 bundles or sets · …". */
+const REASON_WORDS: Record<LeftReason, string> = {
+  bundle: "bundles or sets",
+  mini: "minis of a product it also has",
+  duplicate: "the same product again",
+  other_brand: "other brands",
+  no_data: "pages without a name or photo",
+  unreadable: "pages that couldn’t be read",
+  words: "not matching your words",
+};
+
+export function leftSummary(left: Found[]) {
+  const counts = new Map<LeftReason, number>();
+  for (const f of left) if (f.leftReason) counts.set(f.leftReason, (counts.get(f.leftReason) ?? 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([r, n]) => `${n} ${REASON_WORDS[r]}`).join(" · ");
+}
+
+/** A product page's address as a name, for a page that couldn't be read. */
+function nameFromLink(link: string) {
+  try {
+    const path = new URL(link).pathname.replace(LOCALE, "");
+    const slug = path.split("/").filter((x) => x && !/info\.html|pid\./.test(x)).pop() ?? path;
+    return decodeURIComponent(slug).replace(/[-_]+/g, " ").replace(/\.html$/, "").trim().slice(0, 120) || link;
+  } catch {
+    return link;
+  }
+}
+
 export async function shopListingProducts(
   listing: string,
   brand: string,
   words: string,
   problems: string[],
-): Promise<{ found: Found[]; pages: number; links: number }> {
+): Promise<{ found: Found[]; left: Found[]; pages: number; links: number }> {
   const links: string[] = [];
   let address: string | null = listing;
   let pages = 0;
@@ -158,40 +189,74 @@ export async function shopListingProducts(
     const { html, url } = await fetchPageHtml(link);
     return { p: parseProductPage(html, url.href), url: url.href };
   });
-  const found: Found[] = [];
-  const names = new Set<string>();
-  let refused = 0;
-  for (const r of results) {
-    if (!r) continue;
+  const capital = brand.charAt(0).toUpperCase() + brand.slice(1);
+  const base = (link: string, name: string, image: string | null): Found => ({
+    key: `shop:${link}`,
+    source: "shop",
+    brand: capital,
+    name,
+    category: "other",
+    description: null,
+    imageUrl: image,
+    images: image ? [image] : [],
+    photoIsSnapshot: false,
+    variants: [],
+    barcode: null,
+    url: link,
+  });
+  const left: Found[] = [];
+  const leave = (f: Found, reason: LeftReason, detail?: string) => left.push({ ...f, leftReason: reason, leftDetail: detail });
+
+  // First every page as a product, or why it isn't one.
+  const candidates: Found[] = [];
+  results.forEach((r, i) => {
+    const link = links[i];
+    if (!r || !link) return;
     if (r.status === "rejected") {
-      if (/refused/.test(String((r.reason as Error)?.message))) refused++;
-      continue;
+      const why = r.reason instanceof Error ? r.reason.message : String(r.reason);
+      leave(base(link, nameFromLink(link), null), "unreadable", why);
+      return;
     }
     const { p, url } = r.value;
-    if (!p.name || !p.imageUrl) continue;
-    // Another brand's product the page also links to.
-    if (p.brand && !squash(p.brand).includes(b) && !b.includes(squash(p.brand))) continue;
-    if (NOT_ONE.test(p.name) || NOT_ONE.test(url)) continue;
-    if (words && !words.toLowerCase().split(/\s+/).every((w) => p.name!.toLowerCase().includes(w))) continue;
-    const key = squash(p.name);
-    if (names.has(key)) continue;
-    names.add(key);
-    const theirBrand = p.brand && squash(p.brand) === b ? p.brand : brand.charAt(0).toUpperCase() + brand.slice(1);
-    found.push({
-      key: `shop:${url}`,
-      source: "shop",
+    if (!p.name || !p.imageUrl) {
+      leave(base(url, p.name ?? nameFromLink(url), p.imageUrl), "no_data");
+      return;
+    }
+    const theirBrand = p.brand && squash(p.brand) === b ? p.brand : capital;
+    const f: Found = {
+      ...base(url, p.name, p.imageUrl),
       brand: theirBrand,
-      name: p.name,
       category: p.category ?? "other",
-      description: null,
-      imageUrl: p.imageUrl,
       images: p.images.length ? p.images : [p.imageUrl],
-      photoIsSnapshot: false,
       variants: p.variants.map((label) => ({ label, barcode: null })),
       barcode: p.variants.length ? null : p.barcode,
-      url,
-    });
+    };
+    if (p.brand && !squash(p.brand).includes(b) && !b.includes(squash(p.brand))) return leave(f, "other_brand", p.brand);
+    const bundle = NOT_ONE.exec(p.name) ?? NOT_ONE.exec(url);
+    if (bundle) return leave(f, "bundle", bundle[0]);
+    if (words && !words.toLowerCase().split(/\s+/).every((w) => p.name!.toLowerCase().includes(w))) return leave(f, "words");
+    candidates.push(f);
+  });
+
+  // Minis: left out only when the full size is here too. Then one product per name.
+  const fullSizes = new Set(candidates.filter((f) => !MINI.test(f.name)).map((f) => squash(withoutMini(f.name))));
+  const found: Found[] = [];
+  const names = new Map<string, Found>();
+  for (const f of candidates) {
+    if (MINI.test(f.name) && fullSizes.has(squash(withoutMini(f.name)))) {
+      leave(f, "mini", "the full size is on the page too");
+      continue;
+    }
+    const key = squash(f.name);
+    const first = names.get(key);
+    if (first) {
+      leave(f, "duplicate", first.url ?? undefined);
+      continue;
+    }
+    names.set(key, f);
+    found.push(f);
   }
+  const refused = left.filter((f) => f.leftReason === "unreadable" && /refused/.test(f.leftDetail ?? "")).length;
   if (refused > 0) problems.push(`The shop refused ${refused} of its product pages (it blocks automated visits).`);
-  return { found, pages, links: links.length };
+  return { found, left, pages, links: links.length };
 }

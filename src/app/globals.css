@@ -567,3 +567,12 @@ input[type="checkbox"] { accent-color: var(--ink); margin: 0; width: 18px; heigh
 .tile-stand .bottle, .tile-stand img { max-height: 160px; }
 .import-shelf a.tile-name { text-decoration: none; }
 @media (max-width: 1000px) { .brand-side { flex: none; width: 100%; } }
+
+/* Left out by the search (D98) */
+.left-out p.aside { margin: 6px 0 10px; }
+.left-group { margin: 12px 0; }
+.left-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.left-head h4 { margin: 0; font-size: 14px; }
+.left-group ul { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 4px; }
+.left-group li { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.left-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

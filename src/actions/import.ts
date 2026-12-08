@@ -130,6 +130,16 @@ export async function saveEdits(changes: { id: string; edits: Edits }[]): Promis
   return { saved: "Saved" };
 }
 
+/** Products a search left out (D98), brought in to decide on like the others. */
+export async function includeLeft(ids: string[]): Promise<ActionState> {
+  await requireAdmin();
+  const supabase = await createClient();
+  const good = ids.filter((i) => ID.test(i)).slice(0, 500);
+  await supabase.from("import_items").update({ status: "open", check: null, updated_at: new Date().toISOString() }).in("id", good).eq("status", "left");
+  revalidatePath("/import");
+  return { saved: good.length === 1 ? "Brought in." : `Brought in ${good.length}.` };
+}
+
 /** Skipped products don't come back on Search again; they can be brought back. */
 export async function setSkipped(ids: string[], skipped: boolean): Promise<ActionState> {
   await requireAdmin();

@@ -27,7 +27,12 @@ export type Found = {
   barcode: string | null;
   /** Where it was found: a shop page, or its Open Beauty Facts page. */
   url: string | null;
+  /** Why a search left it out (D98): saved so the admin can see it and add it anyway. */
+  leftReason?: LeftReason;
+  leftDetail?: string;
 };
+
+export type LeftReason = "bundle" | "mini" | "duplicate" | "other_brand" | "no_data" | "unreadable" | "words";
 
 const MAX = 120;
 const UA = "BeautyShelfAdmin/1.0 (catalogue import)";
