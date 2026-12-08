@@ -63,15 +63,19 @@ export function FormMessage({ state }: { state: ActionState }) {
 export function SubmitButton({
   children,
   variant = "primary",
+  pendingLabel,
 }: {
   children: ReactNode;
   variant?: ButtonVariant;
+  /** Shown while the form is being sent, for slow work ("Finding products…"). */
+  pendingLabel?: ReactNode;
 }) {
   const { pending } = useFormStatus();
   const saving = useContext(Pending);
+  const busy = pending || saving;
   return (
-    <button type="submit" className={`button button-${variant}`} disabled={pending || saving}>
-      {children}
+    <button type="submit" className={`button button-${variant}`} disabled={busy} aria-busy={busy}>
+      {busy && pendingLabel ? pendingLabel : children}
     </button>
   );
 }

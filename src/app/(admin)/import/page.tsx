@@ -43,7 +43,7 @@ export default async function AddFromWeb({ searchParams }: PageProps<"/import">)
           <input name="brand" required maxLength={120} placeholder="Brand, e.g. Round Lab" aria-label="Brand" />
           <input name="words" maxLength={120} placeholder="Only these (optional)" aria-label="Only these words" />
           <input name="site" maxLength={200} placeholder="Its site or a shop’s page (optional)" aria-label="The brand's site, or a shop's page for the brand" />
-          <SubmitButton variant="secondary">Find products</SubmitButton>
+          <SubmitButton variant="secondary" pendingLabel="Finding products… (a shop’s page can take a few minutes)">Find products</SubmitButton>
         </ActionForm>
       </div>
 

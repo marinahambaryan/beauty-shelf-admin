@@ -181,10 +181,10 @@ export function ImportBoard({ batch, items }: { batch: Batch; items: LoadedItem[
           </div>
           <div className="again-actions">
             <ActionForm action={recheckBatch.bind(null, batch.id)} className="again">
-              <SubmitButton variant="plain">Check all again</SubmitButton>
+              <SubmitButton variant="plain" pendingLabel="Starting…">Check all again</SubmitButton>
             </ActionForm>
             <ActionForm action={searchAgain.bind(null, batch.id)} className="again">
-              <SubmitButton variant="secondary">Search again</SubmitButton>
+              <SubmitButton variant="secondary" pendingLabel="Searching again…">Search again</SubmitButton>
             </ActionForm>
           </div>
         </div>
@@ -195,7 +195,11 @@ export function ImportBoard({ batch, items }: { batch: Batch; items: LoadedItem[
           <span className="pill">{rows.filter((r) => r.status === "added").length} added</span>
           <span className="pill">{rows.filter((r) => r.status === "held").length} in To publish</span>
           <span className="pill">{rows.filter((r) => r.status === "skipped").length} skipped</span>
-          {checking > 0 && <span className="aside">Checking {checking}…</span>}
+          {checking > 0 ? (
+            <span className="aside" role="status">Checking {checking} of {open.length}… keep this page open</span>
+          ) : (
+            open.length > 0 && <span className="aside" role="status">✓ All checked</span>
+          )}
         </div>
 
         {ticked.length > 0 && (
