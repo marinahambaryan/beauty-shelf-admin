@@ -4,6 +4,7 @@ import { fetchPageImage, prepare } from "@/lib/images";
 import { CATEGORY_UNKNOWN } from "@/lib/check-words";
 import { CATEGORIES } from "@/lib/format";
 import type { Found } from "@/lib/import-sources";
+import { searchConfigured, searchPhotos } from "@/lib/web-search";
 
 /**
  * The reviewer for products found on the web (D93). For each product it tries its photos until
@@ -23,6 +24,8 @@ export type Checked = {
   category: Found["category"];
   /** Whether a model looked at it, or only the rules. */
   ai: boolean;
+  /** Photos found on the web for it when its own weren't good (to pick from in the panel). */
+  webPhotos?: string[];
 };
 
 type PhotoLook = { url: string; preview: string; body: Buffer; problems: string[] };
@@ -154,7 +157,22 @@ export async function checkFound(f: Found, onlyPhoto?: string | null): Promise<C
       bestProblems = look.problems;
     }
   }
-  if (f.photoIsSnapshot && best) bestProblems.push("It’s a phone photo from Open Beauty Facts.");
+  // Its own photos aren't good (none, a phone snapshot, or not clean): look for the product on
+  // the web, where shops show it on a plain background, and try those (one search each).
+  let webPhotos: string[] | undefined;
+  if (onlyPhoto === undefined && searchConfigured() && (!best || bestProblems.length > 0 || f.photoIsSnapshot)) {
+    const found = await searchPhotos(`${f.brand} ${f.name}`).catch(() => []);
+    webPhotos = found.map((p) => p.full).slice(0, 8);
+    for (const url of webPhotos.slice(0, 4)) {
+      const look = await lookAt(url);
+      if (look.preview && look.problems.length === 0) {
+        best = look as PhotoLook;
+        bestProblems = [];
+        break;
+      }
+    }
+  }
+  if (f.photoIsSnapshot && best && f.images.includes(best.url)) bestProblems.push("It’s a phone photo from Open Beauty Facts.");
 
   let name = f.name;
   let category = f.category;
@@ -183,6 +201,7 @@ export async function checkFound(f: Found, onlyPhoto?: string | null): Promise<C
     name,
     category,
     ai: Boolean(look),
+    webPhotos,
   };
   checked.set(cacheKey, result);
   if (checked.size > 300) checked.delete(checked.keys().next().value as string);

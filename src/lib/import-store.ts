@@ -61,13 +61,19 @@ async function runSearch(brand: string, words: string, siteInput: string | null)
     obfProducts(brand, words),
   ]);
   const site = brandSite?.site ?? null;
-  const fromSite = site ? (brandSite?.shopify && !words ? brandSite.shopify : await shopifyProducts(site, brand, words)) : null;
-  const fromWeb = site && fromSite === null && searchConfigured() ? await webProducts(site, brand, words) : [];
+  const problems: string[] = [];
+  const fromSite = site ? (brandSite?.shopify && !words ? brandSite.shopify : await shopifyProducts(site, brand, words, problems)) : null;
+  const fromWeb = site && fromSite === null && searchConfigured() ? await webProducts(site, brand, words, problems) : [];
+  const refused = problems.find((p) => /refused/.test(p));
   const note = !site
     ? "Couldn’t find the brand’s own site, so only Open Beauty Facts was searched. Search again with its address."
     : fromSite
       ? `Read every product on ${site}, the brand’s own shop.`
-      : `${site} doesn’t list its products openly, so these are product pages found on it.`;
+      : refused
+        ? `${site} refused to let us read it (it blocks automated visits), so these come from Open Beauty Facts; photos are looked for on the web for each one.`
+        : fromWeb.length
+          ? `${site} doesn’t list its products openly, so these are product pages found on it.`
+          : `Nothing could be read from ${site}${problems[0] ? ` (${problems[0]})` : ""}, so these come from Open Beauty Facts; photos are looked for on the web for each one.`;
   const seen = new Set<string>();
   const found = [...(fromSite ?? []), ...fromWeb, ...fromObf].filter((f) => {
     const k = squash(f.name);

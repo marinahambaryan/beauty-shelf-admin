@@ -307,7 +307,7 @@ export function ImportBoard({ batch, items }: { batch: Batch; items: LoadedItem[
           <div className="field">
             <span>Photo</span>
             <div className="panel-photos">
-              {s.found.images.map((src, i) => (
+              {[...new Set([...s.found.images, ...(s.check?.webPhotos ?? [])])].slice(0, 11).map((src, i) => (
                 <button
                   key={src}
                   type="button"

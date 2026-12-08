@@ -84,7 +84,7 @@ type ShopifyProduct = {
  * the 3 MB we read). Tries the shop's own list, then its "all" collection. Null when neither is
  * there: it isn't Shopify, or the shop hides the list.
  */
-export async function shopifyProducts(site: string, brand: string, words: string): Promise<Found[] | null> {
+export async function shopifyProducts(site: string, brand: string, words: string, problems?: string[]): Promise<Found[] | null> {
   for (const path of ["/products.json", "/collections/all/products.json"]) {
     const all: ShopifyProduct[] = [];
     let failed: string | null = null;
@@ -104,7 +104,10 @@ export async function shopifyProducts(site: string, brand: string, words: string
       }
     }
     if (all.length) return mapShopify(all, site, brand, words);
-    if (failed) console.warn(`shopify list ${site}${path}: ${failed}`);
+    if (failed) {
+      console.warn(`shopify list ${site}${path}: ${failed}`);
+      problems?.push(failed);
+    }
   }
   return null;
 }
@@ -220,7 +223,7 @@ const hasProductData = (html: string) =>
  * Product pages on the brand's own site found with a web search, read like "Add from a link".
  * Only pages that describe one product in schema.org data; never other shops' pages.
  */
-export async function webProducts(site: string, brand: string, words: string): Promise<Found[]> {
+export async function webProducts(site: string, brand: string, words: string, problems?: string[]): Promise<Found[]> {
   const results = await searchShops(`site:${site} ${words || brand}`).catch(() => []);
   const own = results.filter((r) => r.host.replace(/^www\./, "").endsWith(site) && !LISTING.test(new URL(r.url).pathname));
   const pages = await Promise.allSettled(
@@ -232,7 +235,11 @@ export async function webProducts(site: string, brand: string, words: string): P
   );
   const out: Found[] = [];
   for (const page of pages) {
-    if (page.status !== "fulfilled") continue;
+    if (page.status !== "fulfilled") {
+      const why = page.reason instanceof Error ? page.reason.message : String(page.reason);
+      if (why !== "not a product page") problems?.push(why);
+      continue;
+    }
     const { product: p, url } = page.value;
     if (!p.name || !p.imageUrl) continue;
     out.push({

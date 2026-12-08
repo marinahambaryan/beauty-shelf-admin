@@ -198,7 +198,15 @@ export async function fetchPublicText(address: string, accept: string) {
     throw new RpcError("That isn’t a full link. Paste the https:// address of the page.");
   }
   const got = await followSafely(parsed.href, accept);
-  if (!got?.response.ok) throw new RpcError("That page couldn't be opened. Check the link, or save the photo and upload it.");
+  if (!got) throw new RpcError("That page redirects too many times.");
+  if (!got.response.ok) {
+    const status = got.response.status;
+    throw new RpcError(
+      status === 401 || status === 403 || status === 429
+        ? `The site refused to let us read it (${status}).`
+        : `That page couldn't be opened (${status}). Check the link, or save the photo and upload it.`,
+    );
+  }
   const chunks = await readCapped(got.response, 3 * 1024 * 1024, "That page is too big to read.");
   if (!chunks) throw new RpcError("That page couldn't be opened. Check the link, or save the photo and upload it.");
   return { html: new TextDecoder().decode(Buffer.concat(chunks)), url: got.url };
