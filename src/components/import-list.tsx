@@ -6,7 +6,8 @@ import { checkProduct, importProducts } from "@/actions/import";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { CATEGORIES, categoryLabel } from "@/lib/format";
 import type { Found } from "@/lib/import-sources";
-import { CATEGORY_UNKNOWN, type Checked, type Verdict } from "@/lib/product-check";
+import { CATEGORY_UNKNOWN } from "@/lib/check-words";
+import type { Checked, Verdict } from "@/lib/product-check";
 import { bottleWidth } from "@/lib/shelf";
 
 type Row = Found & { existingId: string | null };

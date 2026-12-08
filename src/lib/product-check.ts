@@ -1,6 +1,7 @@
 import "server-only";
 import sharp from "sharp";
 import { fetchPageImage, prepare } from "@/lib/images";
+import { CATEGORY_UNKNOWN } from "@/lib/check-words";
 import { CATEGORIES } from "@/lib/format";
 import type { Found } from "@/lib/import-sources";
 
@@ -60,9 +61,6 @@ async function lookAt(url: string): Promise<PhotoLook | { url: string; problems:
     problems,
   };
 }
-
-/** Settled once the admin picks a category. */
-export const CATEGORY_UNKNOWN = "Choose its category: it couldn’t be worked out.";
 
 const GENERIC = /^(toner|serum|cream|cleanser|moisturi[sz]er|lotion|essence|ampoule|mask|sunscreen|lip ?balm|lipstick|foundation|mascara|shampoo|conditioner|perfume|oil|gel|balm|mist|pad|pads)$/i;
 
