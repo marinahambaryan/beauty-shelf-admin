@@ -506,13 +506,20 @@ input[type="checkbox"] { accent-color: var(--ink); margin: 0; width: 18px; heigh
 .slot-stand { height: 190px; display: flex; align-items: flex-end; justify-content: center; border-bottom: 5px solid var(--glass); box-shadow: 0 5px 0 var(--glass-shadow); margin: 0 -10px 6px; }
 .slot-box { height: 170px; display: flex; align-items: flex-end; justify-content: center; }
 .slot-box img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
-.slot-box .slot-raw { opacity: 0.45; filter: grayscale(0.3); }
+.slot-box .slot-raw { opacity: 0.7; }
 .slot-pick { display: flex; align-items: center; gap: 6px; }
 .slot-name { font: inherit; font-weight: 600; font-size: 13px; padding: 3px 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; }
 .slot-name:hover, .slot-name:focus { border-color: var(--border); background: var(--ground); }
 .slot-meta { color: var(--ink-soft); }
 .slot-reasons { margin: 0; padding-left: 16px; font-size: 12px; color: var(--danger); }
-.slot-picked .slot-stand { background: var(--wash); }
+/* Every stand has the same pale shelf behind it, so a photo whose background wasn't removed shows as a white card, and a cut-out blends in. */
+.slot-stand { background: #ebe7e0; }
+.slot-box-raw img { outline: 1px dashed var(--ink-soft); outline-offset: -1px; }
+.slot-photo-state { font-size: 11px; color: var(--danger); margin-top: -2px; }
+.slot-photo-state.is-cut { color: var(--ink-soft); }
+.slot-photo-state.is-cut::before { content: "✓ "; }
+.slot-picked .slot-pick { font-weight: 600; }
+textarea.slot-name { resize: none; line-height: 1.3; }
 .flag-ok { background: var(--chip); color: var(--ink); }
 .slot-approved .flag-ok::before { content: "✓ "; }
 .import-there { margin-top: 24px; }

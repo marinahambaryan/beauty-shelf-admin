@@ -61,6 +61,9 @@ async function lookAt(url: string): Promise<PhotoLook | { url: string; problems:
   };
 }
 
+/** Settled once the admin picks a category. */
+export const CATEGORY_UNKNOWN = "Choose its category: it couldn’t be worked out.";
+
 const GENERIC = /^(toner|serum|cream|cleanser|moisturi[sz]er|lotion|essence|ampoule|mask|sunscreen|lip ?balm|lipstick|foundation|mascara|shampoo|conditioner|perfume|oil|gel|balm|mist|pad|pads)$/i;
 
 function nameProblems(f: Found) {
@@ -70,7 +73,7 @@ function nameProblems(f: Found) {
   if (n.length > 90) problems.push("The name is very long: probably shop wording to trim.");
   if (/\b(\d+\s?(pcs|pack|x)\b|pack of)\b/i.test(n)) problems.push("The name mentions a pack of several.");
   if (/[|]|buy|sale|free shipping|% off/i.test(n)) problems.push("The name has shop wording in it.");
-  if (f.category === "other") problems.push("The category couldn’t be worked out.");
+  if (f.category === "other") problems.push(CATEGORY_UNKNOWN);
   return problems;
 }
 
@@ -161,7 +164,7 @@ export async function checkFound(f: Found, onlyPhoto?: string | null): Promise<C
     for (const p of look.problems ?? []) if (typeof p === "string" && p.trim() && reasons.length < 8) reasons.push(p.trim());
   }
   // The name the model suggested is used; the category it doubts is only flagged.
-  const unique = [...new Set(reasons.filter((r) => !(r === "The category couldn’t be worked out." && category !== "other")))];
+  const unique = [...new Set(reasons.filter((r) => !(r === CATEGORY_UNKNOWN && category !== "other")))];
   const result: Checked = {
     key: f.key,
     verdict: unique.length === 0 && best ? "approved" : "review",

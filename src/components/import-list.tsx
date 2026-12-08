@@ -6,7 +6,7 @@ import { checkProduct, importProducts } from "@/actions/import";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { CATEGORIES, categoryLabel } from "@/lib/format";
 import type { Found } from "@/lib/import-sources";
-import type { Checked, Verdict } from "@/lib/product-check";
+import { CATEGORY_UNKNOWN, type Checked, type Verdict } from "@/lib/product-check";
 import { bottleWidth } from "@/lib/shelf";
 
 type Row = Found & { existingId: string | null };
@@ -61,9 +61,17 @@ export function ImportList({ rows }: { rows: Row[] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per list
   }, [fresh]);
 
+  /** What still needs a look: picking a category settles "couldn't work out its category". */
+  const reasonsOf = (r: Row) => {
+    const c = checks[r.key];
+    if (!isChecked(c)) return [];
+    return edits[r.key]?.category ? c.reasons.filter((why) => why !== CATEGORY_UNKNOWN) : c.reasons;
+  };
   const verdictOf = (r: Row): Verdict | null => {
     const c = checks[r.key];
-    return edits[r.key]?.verdict ?? (isChecked(c) ? c.verdict : null);
+    if (edits[r.key]?.verdict) return edits[r.key].verdict ?? null;
+    if (!isChecked(c)) return null;
+    return c.verdict === "review" && c.preview && reasonsOf(r).length === 0 ? "approved" : c.verdict;
   };
   const nameOf = (r: Row) => edits[r.key]?.name ?? (isChecked(checks[r.key]) ? (checks[r.key] as Checked).name : r.name);
   const categoryOf = (r: Row) => edits[r.key]?.category ?? (isChecked(checks[r.key]) ? (checks[r.key] as Checked).category : r.category);
@@ -99,7 +107,7 @@ export function ImportList({ rows }: { rows: Row[] }) {
       category: categoryOf(r),
       imageUrl: photoOf(r),
       verdict: verdictOf(r) ?? "review",
-      reasons: isChecked(c) ? c.reasons : ["It wasn’t checked."],
+      reasons: isChecked(c) ? reasonsOf(r) : ["It wasn’t checked."],
     };
   });
   const goingPublic = toAdd.filter((t) => t.verdict === "approved").length;
@@ -182,7 +190,7 @@ export function ImportList({ rows }: { rows: Row[] }) {
                 ))}
               </select>
               <div className="slot-stand">
-                <div className="slot-box" style={{ width }}>
+                <div className={`slot-box${preview ? "" : " slot-box-raw"}`} style={{ width }}>
                   {preview ? (
                     // eslint-disable-next-line @next/next/no-img-element -- the cut-out made by the check
                     <img src={preview} alt={`${nameOf(r)}, cut out`} />
@@ -194,6 +202,15 @@ export function ImportList({ rows }: { rows: Row[] }) {
                   )}
                 </div>
               </div>
+              <small className={`slot-photo-state${preview ? " is-cut" : ""}`}>
+                {preview
+                  ? "Background removed"
+                  : c === "checking" || !c
+                    ? "Original photo · removing the background…"
+                    : photo
+                      ? "Original photo · background not removed"
+                      : "No photo"}
+              </small>
               <label className="slot-pick">
                 <input type="checkbox" checked={picked.has(r.key)} onChange={(e) => choose(r.key, e.target.checked)} />
                 <span className={`flag ${verdict === "approved" ? "flag-ok" : verdict === "review" ? "" : "flag-quiet"}`}>
@@ -201,7 +218,7 @@ export function ImportList({ rows }: { rows: Row[] }) {
                   {isChecked(c) && c.ai ? " · AI" : ""}
                 </span>
               </label>
-              <input className="slot-name" value={nameOf(r)} onChange={(e) => edit(r.key, { name: e.target.value })} aria-label="Name" maxLength={200} />
+              <textarea className="slot-name" rows={2} value={nameOf(r)} onChange={(e) => edit(r.key, { name: e.target.value })} aria-label="Name" maxLength={200} />
               <small className="slot-meta">
                 {SOURCE[r.source]}
                 {r.variants.length > 0 && ` · ${r.variants.length} shade${r.variants.length === 1 ? "" : "s"}`}
@@ -212,9 +229,9 @@ export function ImportList({ rows }: { rows: Row[] }) {
                   </>
                 )}
               </small>
-              {verdict === "review" && isChecked(c) && c.reasons.length > 0 && (
+              {verdict === "review" && reasonsOf(r).length > 0 && (
                 <ul className="slot-reasons">
-                  {c.reasons.map((why) => <li key={why}>{why}</li>)}
+                  {reasonsOf(r).map((why) => <li key={why}>{why}</li>)}
                 </ul>
               )}
               {"error" in (typeof c === "object" ? c : {}) && <small className="message-error-text">{(c as { error: string }).error}</small>}
