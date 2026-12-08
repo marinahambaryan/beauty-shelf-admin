@@ -60,6 +60,15 @@ async function store(body: Blob, type: string, productName: string, options?: Pr
   return `${BUCKET}/${fileName}`;
 }
 
+/** Stores a photo already cut out for the shelf (a WebP from prepare) as a catalogue photo. */
+export async function storeCutOut(body: Blob | Buffer, productName: string) {
+  const fileName = fileNameFor(productName, "webp");
+  const supabase = await createClient();
+  const { error } = await supabase.storage.from(BUCKET).upload(fileName, body, { contentType: "image/webp" });
+  if (error) throw new RpcError("The image didn't upload. Try again.");
+  return `${BUCKET}/${fileName}`;
+}
+
 /** Removes a catalogue photo stored for an approval that then didn't go through. Best effort. */
 export async function discardStored(path: string | null) {
   if (!path?.startsWith(`${BUCKET}/`)) return;

@@ -1,0 +1,212 @@
+import "server-only";
+import { findBrandSite, type Found, obfProducts, shopifyProducts, webProducts } from "@/lib/import-sources";
+import type { Checked, Verdict } from "@/lib/product-check";
+import { RpcError } from "@/lib/rpc";
+import { createClient } from "@/lib/supabase/server";
+import { searchConfigured } from "@/lib/web-search";
+
+/**
+ * Saved "Add from the web" searches (D94): one batch per brand (and words), its products with
+ * their check, the admin's changes and what became of each. Stored in import_batches and
+ * import_items (admins only); cut-outs in the private import-previews bucket.
+ */
+export const PREVIEWS = "import-previews";
+
+export type Edits = { name?: string; category?: Found["category"]; verdict?: Verdict; photo?: string | null };
+export type StoredCheck = Omit<Checked, "preview"> & { previewPath: string | null };
+export type ItemStatus = "open" | "added" | "held" | "skipped";
+export type Item = {
+  id: string;
+  key: string;
+  found: Found;
+  check: StoredCheck | null;
+  edits: Edits;
+  status: ItemStatus;
+  product_id: string | null;
+  is_new: boolean;
+};
+export type BatchSummary = {
+  id: string;
+  brand: string;
+  words: string;
+  site: string | null;
+  source_note: string | null;
+  searched_at: string;
+  found: number;
+  added: number;
+  held: number;
+  skipped: number;
+  approved: number;
+  look: number;
+  unchecked: number;
+};
+
+const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
+
+/** "www.brand.com/en" or "https://brand.com" → "brand.com". */
+export function siteOf(input: string | null | undefined) {
+  if (!input) return null;
+  try {
+    return new URL(/^https?:\/\//.test(input) ? input : `https://${input}`).hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+}
+
+/** The three sources, best first, without repeats (D92). */
+async function runSearch(brand: string, words: string, siteInput: string | null) {
+  const typed = siteOf(siteInput);
+  const [brandSite, fromObf] = await Promise.all([
+    typed ? Promise.resolve({ site: typed, shopify: null }) : findBrandSite(brand),
+    obfProducts(brand, words),
+  ]);
+  const site = brandSite?.site ?? null;
+  const fromSite = site ? (brandSite?.shopify && !words ? brandSite.shopify : await shopifyProducts(site, brand, words)) : null;
+  const fromWeb = site && fromSite === null && searchConfigured() ? await webProducts(site, brand, words) : [];
+  const note = !site
+    ? "Couldn’t find the brand’s own site, so only Open Beauty Facts was searched. Search again with its address."
+    : fromSite
+      ? `Read every product on ${site}, the brand’s own shop.`
+      : `${site} doesn’t list its products openly, so these are product pages found on it.`;
+  const seen = new Set<string>();
+  const found = [...(fromSite ?? []), ...fromWeb, ...fromObf].filter((f) => {
+    const k = squash(f.name);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  return { site, note, found };
+}
+
+/**
+ * Searches and saves: a new batch, or the same brand's batch again. Products already in it keep
+ * their check, changes and status; ones it didn't have before are marked new.
+ */
+export async function saveSearch(brand: string, words: string, siteInput: string | null) {
+  const supabase = await createClient();
+  const { data: existing } = await supabase
+    .from("import_batches")
+    .select("id, site")
+    .ilike("brand", brand.replace(/[%_\\]/g, "\\$&"))
+    .ilike("words", words.replace(/[%_\\]/g, "\\$&"))
+    .maybeSingle();
+  const { site, note, found } = await runSearch(brand, words, siteInput ?? existing?.site ?? null);
+
+  let batchId = existing?.id as string | undefined;
+  if (batchId) {
+    await supabase.from("import_batches").update({ site, source_note: note, searched_at: new Date().toISOString() }).eq("id", batchId);
+  } else {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    const { data, error } = await supabase
+      .from("import_batches")
+      .insert({ brand, words, site, source_note: note, created_by: user?.id ?? null })
+      .select("id")
+      .single();
+    if (error || !data) throw new RpcError("The search couldn’t be saved. Try again.");
+    batchId = data.id as string;
+  }
+
+  const { data: had } = await supabase.from("import_items").select("key").eq("batch_id", batchId);
+  const keys = new Set((had ?? []).map((r) => r.key as string));
+  await supabase.from("import_items").update({ is_new: false }).eq("batch_id", batchId);
+  const known = found.filter((f) => keys.has(f.key)).map((f) => ({ batch_id: batchId, key: f.key, found: f }));
+  const fresh = found.filter((f) => !keys.has(f.key)).map((f) => ({ batch_id: batchId, key: f.key, found: f, is_new: Boolean(existing) }));
+  if (known.length) await supabase.from("import_items").upsert(known, { onConflict: "batch_id,key" });
+  if (fresh.length) {
+    const { error } = await supabase.from("import_items").insert(fresh);
+    if (error) throw new RpcError("The products found couldn’t be saved. Try again.");
+  }
+  return { batchId, added: existing ? fresh.length : 0 };
+}
+
+const verdictOf = (row: { check: StoredCheck | null; edits: Edits }) => row.edits?.verdict ?? row.check?.verdict ?? null;
+
+export async function listBatches(): Promise<BatchSummary[]> {
+  const supabase = await createClient();
+  const { data: batches } = await supabase
+    .from("import_batches")
+    .select("id, brand, words, site, source_note, searched_at")
+    .order("searched_at", { ascending: false })
+    .limit(30);
+  if (!batches?.length) return [];
+  const { data: items } = await supabase
+    .from("import_items")
+    .select("batch_id, status, check, edits")
+    .in(
+      "batch_id",
+      batches.map((b) => b.id),
+    )
+    .limit(10000);
+  return batches.map((b) => {
+    const mine = (items ?? []).filter((i) => i.batch_id === b.id) as { status: ItemStatus; check: StoredCheck | null; edits: Edits }[];
+    const open = mine.filter((i) => i.status === "open");
+    return {
+      ...(b as Omit<BatchSummary, "found" | "added" | "held" | "skipped" | "approved" | "look" | "unchecked">),
+      found: mine.length,
+      added: mine.filter((i) => i.status === "added").length,
+      held: mine.filter((i) => i.status === "held").length,
+      skipped: mine.filter((i) => i.status === "skipped").length,
+      approved: open.filter((i) => verdictOf(i) === "approved").length,
+      look: open.filter((i) => verdictOf(i) === "review").length,
+      unchecked: open.filter((i) => !i.check).length,
+    };
+  });
+}
+
+/** Products of the brand already in the catalogue, by name and by barcode. */
+async function inCatalogue(brand: string) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("products")
+    .select("id, name, brands!inner(name), product_variants(barcode)")
+    .ilike("brands.name", brand)
+    .limit(2000);
+  const names = new Map<string, string>();
+  const codes = new Map<string, string>();
+  for (const p of (data ?? []) as unknown as { id: string; name: string; product_variants: { barcode: string | null }[] }[]) {
+    names.set(squash(p.name), p.id);
+    for (const v of p.product_variants) if (v.barcode) codes.set(v.barcode, p.id);
+  }
+  return (f: Found) =>
+    names.get(squash(f.name)) ??
+    (f.barcode ? codes.get(f.barcode) : undefined) ??
+    f.variants.map((v) => (v.barcode ? codes.get(v.barcode) : undefined)).find(Boolean) ??
+    null;
+}
+
+export type LoadedItem = Item & { previewUrl: string | null; existingId: string | null };
+
+export async function loadBatch(id: string) {
+  const supabase = await createClient();
+  const { data: batch } = await supabase
+    .from("import_batches")
+    .select("id, brand, words, site, source_note, searched_at")
+    .eq("id", id)
+    .maybeSingle();
+  if (!batch) return null;
+  const { data: rows } = await supabase
+    .from("import_items")
+    .select("id, key, found, check, edits, status, product_id, is_new")
+    .eq("batch_id", id)
+    .order("created_at")
+    .limit(2000);
+  const items = (rows ?? []) as Item[];
+  const paths = items.map((i) => i.check?.previewPath).filter((p): p is string => Boolean(p));
+  const signed = new Map<string, string>();
+  for (let i = 0; i < paths.length; i += 200) {
+    const { data } = await supabase.storage.from(PREVIEWS).createSignedUrls(paths.slice(i, i + 200), 3600);
+    for (const s of data ?? []) if (s.path && s.signedUrl) signed.set(s.path, s.signedUrl);
+  }
+  const existing = await inCatalogue(batch.brand as string);
+  return {
+    batch: batch as { id: string; brand: string; words: string; site: string | null; source_note: string | null; searched_at: string },
+    items: items.map((i) => ({
+      ...i,
+      edits: i.edits ?? {},
+      previewUrl: i.check?.previewPath ? (signed.get(i.check.previewPath) ?? null) : null,
+      existingId: i.status === "open" ? existing(i.found) : null,
+    })) as LoadedItem[],
+  };
+}
