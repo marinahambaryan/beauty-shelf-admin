@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin";
 import { copyPageImage } from "@/lib/images";
 import type { Found } from "@/lib/import-sources";
+import { type Checked, checkFound } from "@/lib/product-check";
 import { shopFromLink } from "@/lib/links";
 import { OBF_CREDIT } from "@/lib/photo-sources";
 import { CATEGORIES } from "@/lib/format";
@@ -11,7 +12,7 @@ import { RpcError, rpc } from "@/lib/rpc";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionState } from "./state";
 
-const MAX_AT_ONCE = 25;
+const MAX_AT_ONCE = 40;
 /** "50 ml", "1.7 oz", "Travel size": a size, not a shade. */
 const isSize = (label: string) => /\b\d+([.,]\d+)?\s?(ml|g|oz|fl\.? ?oz|l|kg)\b|\b(mini|travel|full) size\b/i.test(label);
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -47,6 +48,26 @@ function clean(raw: unknown): Found | null {
   };
 }
 
+/**
+ * The reviewer's look at one product (D93): run from the page, a few at a time, so results
+ * appear as they come. `photo` checks only that photo (the admin picked it); null means none.
+ */
+export async function checkProduct(raw: unknown, photo?: string | null): Promise<Checked | { key: string; error: string }> {
+  await requireAdmin();
+  const f = clean(raw);
+  const key = f?.key ?? "";
+  if (!f) return { key, error: "This product couldn’t be read." };
+  const images = Array.isArray((raw as { images?: unknown }).images)
+    ? ((raw as { images: unknown[] }).images.map(https).filter(Boolean) as string[]).slice(0, 6)
+    : [];
+  try {
+    return await checkFound({ ...f, images }, photo === undefined ? undefined : photo && https(photo));
+  } catch (e) {
+    console.error(e);
+    return { key, error: "Checking failed. Try again." };
+  }
+}
+
 const okBarcode = (b: string | null) => (b && /^\d{8,14}$/.test(b) ? b : null);
 
 /**
@@ -69,7 +90,14 @@ export async function importProducts(_: ActionState, form: FormData): Promise<Ac
   let added = 0;
   let noPhoto = 0;
   const skipped: string[] = [];
+  let held = 0;
+  // Each item says whether it passed the check, and if not, why; that waits in To publish.
+  const raw = JSON.parse(String(form.get("items") ?? "[]")) as { key?: string; verdict?: string; reasons?: unknown }[];
+  const verdicts = new Map(raw.map((r) => [String(r.key ?? ""), r]));
   for (const p of picked) {
+    const v = verdicts.get(p.key);
+    const hold = v?.verdict !== "approved";
+    const why = Array.isArray(v?.reasons) ? (v.reasons as unknown[]).filter((x): x is string => typeof x === "string").join(" ") : "";
     let id: string;
     try {
       id = await rpc<string>("admin_save_product", {
@@ -120,13 +148,21 @@ export async function importProducts(_: ActionState, form: FormData): Promise<Ac
     } else {
       noPhoto++;
     }
+
+    // Not approved: it stays out of search, waiting in To publish → To decide with why.
+    if (hold) {
+      await rpc("admin_hold_for_review", { p_id: id, p_note: why || "Added from the web without a check." }).catch(() => {});
+      held++;
+    }
   }
 
   revalidatePath("/products", "layout");
   revalidatePath("/import");
+  revalidatePath("/publish");
   if (added === 0) return { error: `Nothing added. ${skipped.length ? `Skipped: ${skipped.join(", ")}.` : ""}`.trim() };
   const parts = [
     added === 1 ? "Added 1 product." : `Added ${added} products.`,
+    held ? `${held} wait${held === 1 ? "s" : ""} in To publish for a look.` : "",
     noPhoto ? `${noPhoto} without a photo: add one from its page.` : "",
     skipped.length ? `Skipped ${skipped.join(", ")}.` : "",
   ];

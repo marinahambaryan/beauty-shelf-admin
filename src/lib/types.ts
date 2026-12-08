@@ -196,4 +196,6 @@ export type PrivateProduct = {
   more_owners: number;
   name_changed: boolean;
   photo_added: boolean;
+  /** Why "Add from the web" held it for a look (D93). */
+  review_note: string | null;
 };

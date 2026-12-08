@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { publishProduct, keepPrivate } from "@/actions/publish";
+import { keepPrivate, publishMany, publishProduct } from "@/actions/publish";
 import { mergeInto, mergeProducts } from "@/actions/recent";
 import { PageTitle } from "@/components/fields";
-import { ActionButton, ConfirmButton } from "@/components/form";
+import { ActionButton, ActionForm, ConfirmButton, SubmitButton } from "@/components/form";
 import { ProductImage } from "@/components/product-image";
 import { Empty } from "@/components/shelf";
 import { catalogImageUrl, formatDate } from "@/lib/format";
@@ -67,16 +67,20 @@ function Row({ r, siblings, kept }: { r: PrivateProduct; siblings: { id: string;
   const others = siblings.filter((p) => p.id !== r.product_id);
   const changed = kept ? hints(r) : [];
   return (
-    <li className="review-row recent-row">
+    <li className="review-row recent-row publish-row">
+      <input type="checkbox" name="publish" value={r.product_id} form="publish-many" aria-label={`Select ${r.name}`} />
       <span className="thumb"><ProductImage src={catalogImageUrl(r.image_url)} alt="" /></span>
       <div>
         <Link href={`/products/${r.product_id}`}>{r.name}</Link>
         <p className="recent-meta">{[r.brand_name, r.variants, r.shops && `Sold at ${r.shops}`].filter(Boolean).join(" · ")}</p>
         <small>
-          {people(r.owners)} · {r.added_by ? `added by ${r.added_by}` : "added by someone who has since left"} · {formatDate(r.created_at)}
+          {r.owners === 0 && !r.added_by
+            ? `Found on the web · ${formatDate(r.created_at)}`
+            : `${people(r.owners)} · ${r.added_by ? `added by ${r.added_by}` : "added by someone who has since left"} · ${formatDate(r.created_at)}`}
           {kept && r.kept_private_at && ` · kept private ${formatDate(r.kept_private_at)}`}
         </small>
         {kept && r.kept_private_note && <p className="aside">“{r.kept_private_note}”</p>}
+        {r.review_note && <p className="aside review-note">Needs a look: {r.review_note}</p>}
         <div className="flags">
           {changed.map((h) => <span key={h} className="flag">{h}</span>)}
           {r.short_name && <span className="flag">Short name: add the full one</span>}
@@ -171,6 +175,13 @@ export default async function ToPublish({ searchParams }: PageProps<"/publish">)
         <p className="aside">
           {withHints.length === 1 ? "1 has" : `${withHints.length} have`} changed since you kept {withHints.length === 1 ? "it" : "them"} private. Worth another look; they don’t count toward To decide.
         </p>
+      )}
+
+      {tab !== "published" && rows.length > 1 && (
+        <ActionForm action={publishMany} className="publish-many-bar" id="publish-many">
+          <span className="aside">Tick several to publish them at once.</span>
+          <SubmitButton>Publish ticked</SubmitButton>
+        </ActionForm>
       )}
 
       {tab !== "published" &&

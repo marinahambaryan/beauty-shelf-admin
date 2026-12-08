@@ -69,3 +69,16 @@ select id from auth.users where email = 'you@example.com';
 ```
 
 Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` to the hosted values, from `eas.json`. Deploy the console somewhere private to you, on a Node server rather than an edge or serverless runtime with a small size limit, since cutting photos out needs the model and `onnxruntime-node`. Search engines are told not to index it, and anyone who reaches it still needs an admin account.
+
+## Checking products found on the web (optional AI)
+
+"Add from the web" checks every product it finds by its photo and details. To also have a
+model look at each photo (one product, a clean front view, the right product and category),
+add an Anthropic API key to `.env.local` and restart:
+
+```
+ANTHROPIC_API_KEY=sk-ant-...
+# ANTHROPIC_MODEL=claude-haiku-5-5   (the default)
+```
+
+Never prefix it with NEXT_PUBLIC_: it stays on the server.

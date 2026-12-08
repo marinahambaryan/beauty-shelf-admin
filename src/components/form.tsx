@@ -14,11 +14,14 @@ export function ActionForm({
   children,
   className,
   resetOnSave,
+  id,
 }: {
   action: FormAction;
   children: ReactNode;
   className?: string;
   resetOnSave?: boolean;
+  /** For fields elsewhere on the page that join this form with form="…". */
+  id?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, idle);
   const ref = useRef<HTMLFormElement>(null);
@@ -30,6 +33,7 @@ export function ActionForm({
   return (
     <form
       ref={ref}
+      id={id}
       className={className}
       onSubmit={(e) => {
         // A form in a dialog portalled out of this one still bubbles here through React; not ours.
