@@ -153,6 +153,14 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
           {product.image_url && (
             <ActionButton action={clearProductImage.bind(null, id)} variant="plain">Remove image</ActionButton>
           )}
+          {product.image_url && (
+            <div className="block model-entry">
+              <Link className="button button-secondary" href={`/products/${id}/model`}>
+                {product.model_id ? "3D model" : "Make a 3D model"}
+              </Link>
+              <span className="aside">{product.model_id ? "In use: people can turn it around in the app." : "From this photo, free."}</span>
+            </div>
+          )}
           <div className="block">
             {archived ? (
               <ActionButton action={setProductStatus.bind(null, id, "active")}>Restore</ActionButton>

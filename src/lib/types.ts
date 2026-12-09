@@ -81,6 +81,26 @@ export type Product = {
   catalog_status: CatalogStatus;
   variants: Variant[];
   links: ProductLink[];
+  /** The 3D model shown in the app (D99), if one is in use. */
+  model_id?: string | null;
+  model_url?: string | null;
+};
+
+/** A version of a product's 3D model (D99). */
+export type ProductModel = {
+  id: string;
+  product_id: string;
+  version: number;
+  shape: "tube" | "round" | "flat";
+  path: string;
+  width_mm: number;
+  height_mm: number;
+  thickness: number;
+  volume_ml: number | null;
+  holds: boolean;
+  bytes: number;
+  triangles: number;
+  created_at: string;
 };
 
 export type ProductLink = { id: string; url: string; shop: string };
