@@ -34,12 +34,19 @@ export const largeOf = (rows: CatalogPhoto[]) =>
   rows.filter((p) => used(p) && Number(p.bytes) > LARGE_BYTES && p.mimetype !== "image/webp");
 export const totalBytes = (rows: CatalogPhoto[]) => rows.reduce((n, p) => n + Number(p.bytes), 0);
 
+/**
+ * Deletes files and returns how many really went. Storage answers without an error when it
+ * deletes nothing (it only deletes what the caller may also read), so the count is checked.
+ */
 async function remove(names: string[]) {
   const supabase = await createClient();
+  let gone = 0;
   for (let i = 0; i < names.length; i += 100) {
-    const { error } = await supabase.storage.from(BUCKET).remove(names.slice(i, i + 100));
+    const { data, error } = await supabase.storage.from(BUCKET).remove(names.slice(i, i + 100));
     if (error) throw new RpcError("Some photos couldn't be deleted. Try again.");
+    gone += data?.length ?? 0;
   }
+  return gone;
 }
 
 /**
@@ -57,11 +64,14 @@ export async function forgetIfUnused(path: string | null | undefined) {
   }
 }
 
-/** Deletes every catalogue photo nothing uses that's over a day old. */
+/** Deletes every catalogue photo nothing uses that's over a day old. Says what really went. */
 export async function deleteUnused() {
   const unused = unusedOf(await catalogPhotos());
-  await remove(unused.map((p) => p.name));
-  return { count: unused.length, bytes: totalBytes(unused) };
+  const gone = await remove(unused.map((p) => p.name));
+  if (unused.length && !gone) throw new RpcError("Storage didn't delete them. Check that admins may read catalogue photos (D107).");
+  const left = new Set((await catalogPhotos(unused.map((p) => p.name))).map((p) => p.name));
+  const deleted = unused.filter((p) => !left.has(p.name));
+  return { count: deleted.length, bytes: totalBytes(deleted) };
 }
 
 /**
