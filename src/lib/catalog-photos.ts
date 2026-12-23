@@ -25,7 +25,18 @@ export type CatalogPhoto = {
   variants: number;
 };
 
-export const catalogPhotos = (names?: string[]) => rpc<CatalogPhoto[]>("admin_catalog_photos", { p_names: names ?? null });
+/** A Supabase client as the signed-in admin. Passed in where the request's cookies can't be read (after()). */
+type Db = Awaited<ReturnType<typeof createClient>>;
+
+async function call<T>(db: Db | undefined, fn: string, args: Record<string, unknown>) {
+  if (!db) return rpc<T>(fn, args);
+  const { data, error } = await db.rpc(fn, args);
+  if (error) throw new RpcError(error.hint || "That didn't work. Try again.", error.code, error.message);
+  return data as T;
+}
+
+export const catalogPhotos = (names?: string[], db?: Db) =>
+  call<CatalogPhoto[]>(db, "admin_catalog_photos", { p_names: names ?? null });
 
 const used = (p: CatalogPhoto) => p.products + p.variants > 0;
 export const unusedOf = (rows: CatalogPhoto[], now = Date.now()) =>
@@ -38,8 +49,8 @@ export const totalBytes = (rows: CatalogPhoto[]) => rows.reduce((n, p) => n + Nu
  * Deletes files and returns how many really went. Storage answers without an error when it
  * deletes nothing (it only deletes what the caller may also read), so the count is checked.
  */
-async function remove(names: string[]) {
-  const supabase = await createClient();
+async function remove(names: string[], db?: Db) {
+  const supabase = db ?? (await createClient());
   let gone = 0;
   for (let i = 0; i < names.length; i += 100) {
     const { data, error } = await supabase.storage.from(BUCKET).remove(names.slice(i, i + 100));
@@ -53,12 +64,12 @@ async function remove(names: string[]) {
  * Deletes a catalogue photo that was just replaced or removed, if nothing else uses it.
  * Best effort: a failure leaves the file for "Delete unused photos".
  */
-export async function forgetIfUnused(path: string | null | undefined) {
+export async function forgetIfUnused(path: string | null | undefined, db?: Db) {
   if (!path?.startsWith(`${BUCKET}/`)) return;
   const name = path.slice(BUCKET.length + 1);
   try {
-    const [row] = await catalogPhotos([name]);
-    if (row && !used(row)) await remove([name]);
+    const [row] = await catalogPhotos([name], db);
+    if (row && !used(row)) await remove([name], db);
   } catch (e) {
     console.error(e);
   }
@@ -79,11 +90,11 @@ export async function deleteUnused() {
  * was), every product and shade that showed it shows the copy, and the old file goes. A copy
  * that wouldn't be smaller is left alone. At most `limit` at a time.
  */
-export async function shrinkLarge(limit = 20) {
-  const supabase = await createClient();
+export async function shrinkLarge(limit = 20, db?: Db) {
+  const supabase = db ?? (await createClient());
   let count = 0;
   let saved = 0;
-  for (const p of largeOf(await catalogPhotos()).slice(0, limit)) {
+  for (const p of largeOf(await catalogPhotos(undefined, supabase)).slice(0, limit)) {
     const { data, error } = await supabase.storage.from(BUCKET).download(p.name);
     if (error || !data) continue;
     const body = await sharp(Buffer.from(await data.arrayBuffer()))
@@ -96,16 +107,41 @@ export async function shrinkLarge(limit = 20) {
     const { error: upError } = await supabase.storage.from(BUCKET).upload(next, body, { contentType: "image/webp" });
     if (upError) continue;
     try {
-      await rpc("admin_replace_catalog_photo", { p_old: `${BUCKET}/${p.name}`, p_new: `${BUCKET}/${next}` });
+      await call(supabase, "admin_replace_catalog_photo", { p_old: `${BUCKET}/${p.name}`, p_new: `${BUCKET}/${next}` });
     } catch (e) {
-      await remove([next]).catch(() => {});
+      await remove([next], supabase).catch(() => {});
       throw e;
     }
-    await forgetIfUnused(`${BUCKET}/${p.name}`);
+    await forgetIfUnused(`${BUCKET}/${p.name}`, supabase);
     count++;
     saved += Number(p.bytes) - body.byteLength;
   }
   return { count, saved };
+}
+
+/** Automatic shrinking runs at most this often, per admin server. */
+const AUTO_EVERY_MS = 10 * 60_000;
+let lastAuto = 0;
+let autoRunning = false;
+
+/**
+ * Makes big photos smaller without anyone pressing the button (D107): called after an admin
+ * page has been sent, at most every 10 minutes. The cut-outs people's adds bring in arrive as
+ * PNGs (catalogue-photo can't write WebP), so this keeps the app's downloads small. Quiet on
+ * failure: the Products page still shows the notice and its button.
+ */
+export async function autoShrink(db: Db, now = Date.now()) {
+  if (autoRunning || now - lastAuto < AUTO_EVERY_MS) return;
+  autoRunning = true;
+  lastAuto = now;
+  try {
+    const { count, saved } = await shrinkLarge(5, db);
+    if (count) console.info(`Catalogue photos: made ${count} smaller, ${bytesLabel(saved)} less`);
+  } catch (e) {
+    console.error(e);
+  } finally {
+    autoRunning = false;
+  }
 }
 
 /** "27 MB", "640 kB". */
