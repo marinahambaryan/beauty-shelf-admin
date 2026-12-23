@@ -337,6 +337,8 @@ input[type="checkbox"] { accent-color: var(--ink); margin: 0; }
 .review-row .thumb img, .review-row .thumb .bottle { height: 44px; width: 36px; object-fit: contain; }
 .review-row > div > a { font-weight: 600; }
 .review-row p { overflow-wrap: anywhere; }
+.review-row .review-author { display: block; margin-top: 4px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.review-row .flags { margin-top: 6px; }
 .stars { display: flex; gap: 2px; margin: 4px 0 6px; color: var(--ink); }
 .stars svg { width: 14px; height: 14px; }
 @media (max-width: 800px) {

@@ -31,6 +31,7 @@ export default async function Account({ params }: PageProps<"/users/[id]">) {
         <dt>Collections</dt><dd>{user.collection_count}</dd>
       </dl>
       <p className="aside">Libraries are private, so you see totals only.</p>
+      <p className="aside"><Link href={`/reviews?user=${id}`}>Their ratings and reviews</Link></p>
 
       {user.submissions.length > 0 && (
         <div className="block">

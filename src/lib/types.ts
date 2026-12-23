@@ -140,14 +140,23 @@ export type Activity = {
   actor: string | null;
 };
 
-/** A public review, as admin_list_reviews returns it: the review, never who wrote it. */
+/** A rating or review, as admin_list_reviews returns it, with who wrote it (D101). */
 export type Review = {
   id: string;
   product_id: string;
   product_name: string;
   rating: number;
-  body: string;
+  /** Null for a stars-only rating. */
+  body: string | null;
   updated_at: string;
+  user_id: string;
+  /** The name their reviews show; null if they never set one. */
+  author_name: string | null;
+  author_email: string | null;
+  /** How many products this person has rated. */
+  author_ratings: number;
+  /** This product in their library: Have, Empties, only Want, or not there. */
+  has_it: "owned" | "finished" | "wishlist" | null;
 };
 
 /** A photo someone sent of a product that went into the catalogue (admin_list_product_photos). */
