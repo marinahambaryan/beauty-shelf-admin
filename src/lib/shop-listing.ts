@@ -131,20 +131,23 @@ async function inTurns<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>) {
 }
 
 /** Every link's outcome, in a line: "102 links: 13 added · 41 bundles or sets · …". */
-const REASON_WORDS: Record<LeftReason, string> = {
-  bundle: "bundles or sets",
-  mini: "minis of a product it also has",
-  duplicate: "the same product again",
-  other_brand: "other brands",
-  no_data: "pages without a name or photo",
-  unreadable: "pages that couldn’t be read",
-  words: "not matching your words",
+const REASON_WORDS: Record<LeftReason, [one: string, many: string]> = {
+  bundle: ["bundle or set", "bundles or sets"],
+  mini: ["mini of a product it also has", "minis of a product it also has"],
+  duplicate: ["the same product again", "the same product again"],
+  other_brand: ["other brand", "other brands"],
+  no_data: ["page without a name or photo", "pages without a name or photo"],
+  unreadable: ["page that couldn’t be read", "pages that couldn’t be read"],
+  words: ["not matching your words", "not matching your words"],
 };
 
 export function leftSummary(left: Found[]) {
   const counts = new Map<LeftReason, number>();
   for (const f of left) if (f.leftReason) counts.set(f.leftReason, (counts.get(f.leftReason) ?? 0) + 1);
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([r, n]) => `${n} ${REASON_WORDS[r]}`).join(" · ");
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([r, n]) => `${n} ${REASON_WORDS[r][n === 1 ? 0 : 1]}`)
+    .join(" · ");
 }
 
 /** A product page's address as a name, for a page that couldn't be read. */

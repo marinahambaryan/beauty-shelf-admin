@@ -266,7 +266,8 @@ td small { display: block; }
 @media (max-width: 800px) {
   .frame { display: block; }
   aside { position: static; height: auto; padding: 16px; gap: 10px; }
-  aside nav { flex-direction: row; gap: 16px; overflow-x: auto; }
+  /* Wraps rather than running off the edge: every page stays one tap away. */
+  aside nav { flex-direction: row; flex-wrap: wrap; gap: 6px 16px; }
   aside nav a { justify-content: flex-start; gap: 6px; white-space: nowrap; }
   .account { margin: 0; display: flex; gap: 12px; align-items: center; justify-content: space-between; }
   .text-button { margin: 0; flex: none; }
@@ -347,6 +348,10 @@ input[type="checkbox"] { accent-color: var(--ink); margin: 0; }
 @media (max-width: 800px) {
   .review-row { grid-template-columns: 36px minmax(0, 1fr); }
   .review-row > :last-child { grid-column: 2; }
+  /* Narrow screens hide thumbnails, but these rows keep a column for them: keep them showing. */
+  .review-row .thumb { display: block; }
+  .review-row.recent-row { grid-template-columns: 48px minmax(0, 1fr); }
+  .recent-actions { justify-content: flex-start; }
 }
 
 /* Review: the decision (D70). Left, the product as it will stand on a shelf; right, the photo,

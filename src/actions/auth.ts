@@ -14,7 +14,7 @@ export async function signIn(_: ActionState, form: FormData): Promise<ActionStat
     const wrong = error.code === "invalid_credentials";
     return { error: wrong ? "That email or password isn't right." : "Can't sign in right now. Try again." };
   }
-  redirect("/");
+  redirect("/publish");
 }
 
 export async function signOut() {

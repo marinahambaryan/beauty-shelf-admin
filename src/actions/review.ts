@@ -25,7 +25,7 @@ import type { ActionState } from "./state";
 const finish = (result: ActionState, done: string) => {
   if (result.error) return result;
   revalidatePath("/", "layout");
-  redirect(`/?done=${done}`);
+  redirect(`/review?done=${done}`);
 };
 
 async function submission(id: string) {

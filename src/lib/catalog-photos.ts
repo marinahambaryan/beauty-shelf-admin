@@ -82,6 +82,8 @@ export async function deleteUnused() {
   if (unused.length && !gone) throw new RpcError("Storage didn't delete them. Check that admins may read catalogue photos (D107).");
   const left = new Set((await catalogPhotos(unused.map((p) => p.name))).map((p) => p.name));
   const deleted = unused.filter((p) => !left.has(p.name));
+  // One line in Activity for the whole clean-up (D108); a failure to log doesn't undo it.
+  await rpc("admin_log_unused_photos_deleted", { p_count: deleted.length, p_bytes: totalBytes(deleted) }).catch(console.error);
   return { count: deleted.length, bytes: totalBytes(deleted) };
 }
 
@@ -107,7 +109,12 @@ export async function shrinkLarge(limit = 20, db?: Db) {
     const { error: upError } = await supabase.storage.from(BUCKET).upload(next, body, { contentType: "image/webp" });
     if (upError) continue;
     try {
-      await call(supabase, "admin_replace_catalog_photo", { p_old: `${BUCKET}/${p.name}`, p_new: `${BUCKET}/${next}` });
+      await call(supabase, "admin_replace_catalog_photo", {
+        p_old: `${BUCKET}/${p.name}`,
+        p_new: `${BUCKET}/${next}`,
+        p_old_bytes: Number(p.bytes),
+        p_new_bytes: body.byteLength,
+      });
     } catch (e) {
       await remove([next], supabase).catch(() => {});
       throw e;

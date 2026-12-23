@@ -53,6 +53,8 @@ export type ProductRow = {
   category: string;
   image_url: string | null;
   catalog_status: CatalogStatus;
+  /** False: only the people who added it see it (D105). */
+  is_public?: boolean;
   variant_count: number;
 };
 

@@ -41,7 +41,7 @@ export default async function ReviewProduct({ params }: PageProps<"/review/[id]"
 
   return (
     <>
-      <p className="back"><Link href="/">Review</Link></p>
+      <p className="back"><Link href="/review">Review</Link></p>
       <h1 className="title">{s.name}</h1>
       <p className="lede">
         {s.brand_name}, sent by <Link href={`/users/${s.submitter_id}`}>{s.submitted_by}</Link> on {formatDate(s.created_at)}

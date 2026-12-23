@@ -110,7 +110,7 @@ export default async function Products({ searchParams }: PageProps<"/products">)
                 </td>
                 <td>{categoryLabel(p.category)}</td>
                 <td>{p.variant_count}</td>
-                <td>{p.catalog_status === "active" ? "Active" : "Archived"}</td>
+                <td>{p.catalog_status === "archived" ? "Archived" : p.is_public === false ? "Private" : p.is_public ? "Public" : "Active"}</td>
               </tr>
             ))}
           </tbody>

@@ -5,7 +5,7 @@ import { PageTitle } from "@/components/fields";
 import { ConfirmButton } from "@/components/form";
 import { ProductImage } from "@/components/product-image";
 import { Empty } from "@/components/shelf";
-import { catalogImageUrl, formatDate, pageNumber } from "@/lib/format";
+import { catalogImageUrl, categoryLabel, formatDate, pageNumber } from "@/lib/format";
 import { offsetFor, PAGE_SIZE } from "@/lib/page";
 import { rpc } from "@/lib/rpc";
 import { createClient } from "@/lib/supabase/server";
@@ -59,7 +59,7 @@ export default async function Recent({ searchParams }: PageProps<"/recent">) {
                 <div>
                   <Link href={`/products/${r.product_id}`}>{r.name}</Link>
                   <p className="recent-meta">
-                    {[r.brand_name, r.variant_label, r.new_product ? null : "added to an existing product"]
+                    {[r.brand_name, r.category ? categoryLabel(r.category) : null, r.variant_label, r.new_product ? null : "added to an existing product"]
                       .filter(Boolean)
                       .join(" · ")}
                   </p>

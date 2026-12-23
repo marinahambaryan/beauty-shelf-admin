@@ -97,6 +97,8 @@ export function tidyName(name: string | null, brand: string | null, site: string
   n = n.replace(/\s+[|–—-]\s+([^|–—-]+)$/u, (m, tail: string) =>
     siteWord && tail.toLowerCase().replace(/\s/g, '').includes(siteWord) ? '' : m,
   );
+  // "BB Cream - 6 Colors", "Cushion (3 Shades)": how many there are isn't part of the name (D108).
+  n = n.replace(/\s*(?:[-–—,:]\s*|\()\d+\s+(?:colou?rs?|shades?|types?|tones?|scents?|options?|kinds?)\)?\s*$/iu, '');
   if (brand && n.toLowerCase().startsWith(`${brand.toLowerCase()} `) && n.length > brand.length + 2) {
     n = n.slice(brand.length).replace(/^[\s:–—-]+/u, '');
   }
@@ -108,7 +110,7 @@ export function tidyName(name: string | null, brand: string | null, site: string
 // Every word may take a plural ending: "face creams", "lipsticks", "brushes".
 const words = (list: string) => new RegExp(`\\b(?:${list})(?:e?s)?\\b`, 'i');
 const CATEGORY_WORDS: [Category, RegExp][] = [
-  ['fragrance', words('eaux? de (?:parfum|toilette|cologne)|parfum|perfume|fragrance|cologne|body mist|hair mist|extrait')],
+  ['fragrance', words('eaux? de (?:parfum|toilette|cologne)|parfum|perfume|fragrance|cologne|body mist|body spray|hair mist|extrait')],
   ['tools', words('brush|sponge|curler|tweezer|sharpener|applicator|razor|blender|gua sha|jade roller|face roller|nail file')],
   // Eye and brow products before haircare: lash and brow serums, "curl" mascaras.
   ['makeup', words('mascara|lash|eyelash|brow|eyebrow|eyeliner|kohl')],
@@ -119,8 +121,8 @@ const CATEGORY_WORDS: [Category, RegExp][] = [
   ['skincare', words('cleansing (?:balm|oil|water|foam|milk|gel|powder|pad)|enzyme powder|sleeping (?:pack|mask)|(?:spot|pimple|acne|blemish|eye|nose) patch|(?:toner|cotton|peeling|exfoliating|glow) pad|clay pack|wash-off pack|micellar')],
   // Lip care is skincare, before the lip makeup below: a lip balm, mask or scrub, a chapstick.
   ['skincare', words('lip ?(?:balm|mask|scrub|care|treatment|butter|repair|sleeping mask)|chap ?stick|protector labial|baume (?:à |a )?l[eè]vres|bálsamo labial')],
-  ['makeup', words('lip|lipstick|gloss|lip (?:gloss|liner|tint|oil)|eyeshadow|foundation|concealer|blush|bronzer|highlighter|primer|setting (?:spray|powder|mist)|powder|palette|cushion|nail polish|nail lacquer|make ?up')],
-  ['skincare', words('serum|toner|cleanser|cleansing|moisturi[sz]er|cream|essence|sunscreen|sun cream|sun stick|spf|mask|exfoliant|peel|peeling|retinol|ampoule|face oil|eye cream|lotion|gel|emulsion|milk|balm|mist|patch|pad|pack|skin ?care|face care|facial')],
+  ['makeup', words('lip|lipstick|gloss|lip (?:gloss|liner|tint|oil)|eyeshadow|foundation|concealer|blush|bronzer|highlighter|primer|setting (?:spray|powder|mist)|powder|palette|cushion|nail polish|nail lacquer|make ?up|bb cream|cc cream|tinted (?:moisturi[sz]er|sunscreen|balm)|skin tint')],
+  ['skincare', words('serum|toner|cleanser|cleansing|moisturi[sz]er|cream|essence|sunscreen|sun cream|sun stick|spf|mask|exfoliant|peel|peeling|retinol|ampoule|face oil|eye cream|lotion|gel|emulsion|milk|balm|mist|spray|patch|pad|pack|skin ?care|face care|facial')],
 ];
 
 // "Fragrance-free", "without perfume", "oil-free": what a product leaves out says nothing about what it is.
