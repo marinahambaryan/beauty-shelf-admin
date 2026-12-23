@@ -114,15 +114,26 @@ const CATEGORY_WORDS: [Category, RegExp][] = [
   ['makeup', words('mascara|lash|eyelash|brow|eyebrow|eyeliner|kohl')],
   ['body', words('body (?:lotion|wash|oil|butter|scrub|cream|powder|serum|care|milk|balm|sunscreen|spf)|hand (?:cream|balm|wash|lotion)|foot (?:cream|balm)|shower|deodorant|antiperspirant|bath|hair removal')],
   ['haircare', words('shampoo|conditioner|hair|scalp|curl')],
-  ['makeup', words('lip|lipstick|gloss|lip (?:gloss|liner|tint|oil|balm)|eyeshadow|foundation|concealer|blush|bronzer|highlighter|primer|setting (?:spray|powder)|powder|palette|cushion|nail polish|nail lacquer|make ?up')],
-  ['skincare', words('serum|toner|cleanser|moisturi[sz]er|cream|essence|sunscreen|sun cream|spf|mask|exfoliant|peel|retinol|ampoule|face oil|eye cream|lotion|gel|skin ?care|face care|facial')],
+  // Skincare that a later makeup or fragrance word would otherwise take: a cleansing powder, a
+  // sleeping pack, a spot patch, toner pads (D104).
+  ['skincare', words('cleansing (?:balm|oil|water|foam|milk|gel|powder|pad)|enzyme powder|sleeping (?:pack|mask)|(?:spot|pimple|acne|blemish|eye|nose) patch|(?:toner|cotton|peeling|exfoliating|glow) pad|clay pack|wash-off pack|micellar')],
+  // Lip care is skincare, before the lip makeup below: a lip balm, mask or scrub, a chapstick.
+  ['skincare', words('lip ?(?:balm|mask|scrub|care|treatment|butter|repair|sleeping mask)|chap ?stick|protector labial|baume (?:à |a )?l[eè]vres|bálsamo labial')],
+  ['makeup', words('lip|lipstick|gloss|lip (?:gloss|liner|tint|oil)|eyeshadow|foundation|concealer|blush|bronzer|highlighter|primer|setting (?:spray|powder|mist)|powder|palette|cushion|nail polish|nail lacquer|make ?up')],
+  ['skincare', words('serum|toner|cleanser|cleansing|moisturi[sz]er|cream|essence|sunscreen|sun cream|sun stick|spf|mask|exfoliant|peel|peeling|retinol|ampoule|face oil|eye cream|lotion|gel|emulsion|milk|balm|mist|patch|pad|pack|skin ?care|face care|facial')],
 ];
 
 // "Fragrance-free", "without perfume", "oil-free": what a product leaves out says nothing about what it is.
+const SCENT = '(?:fragrance|perfume|parfum|scent)s?';
 const LEFT_OUT = [
+  // An ingredient list names "Parfum" in most creams: from "Ingredients:" to the end of its paragraph (D104).
+  /\b(?:ingredients?|inci|composition|full ingredients list)\s*:[^\n]*/gi,
   /\b[a-z]+[\s-]*free\b/gi,
-  /\b(?:no|without|zero)\s+(?:added\s+)?(?:fragrance|perfume|parfum|scent)s?\b/gi,
-  /\bfree\s+(?:from|of)\s+(?:added\s+)?(?:fragrance|perfume|parfum|scent)s?\b/gi,
+  // "No fragrance", "without added synthetic perfume", "free from artificial scents".
+  new RegExp(`\\b(?:no|without|zero|free\\s+(?:from|of))\\s+(?:[a-z]+\\s+){0,2}${SCENT}\\b`, 'gi'),
+  // "Fragrance: none", "Scent – no".
+  new RegExp(`\\b${SCENT}\\s*[:–—-]\\s*(?:none|no|0|free)\\b`, 'gi'),
+  /\bunscented\b/gi,
 ];
 const withoutLeftOut = (text: string) => LEFT_OUT.reduce((t, re) => t.replace(re, ' '), text);
 
