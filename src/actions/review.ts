@@ -16,7 +16,7 @@ import {
 import { isShopLink, shopFromLink } from "@/lib/links";
 import { shopPagePhotos } from "@/lib/photo-sources";
 import { type PhotoResult, searchPhotos, searchShops, type ShopResult } from "@/lib/web-search";
-import { setPhoto } from "@/lib/photo-target";
+import { setPhoto, setProductImage } from "@/lib/photo-target";
 import { rpc, RpcError } from "@/lib/rpc";
 import type { MissingPhoto, Product, Submission } from "@/lib/types";
 import { attempt, field } from "./run";
@@ -354,7 +354,7 @@ export async function linkSubmission(id: string, _: ActionState, form: FormData)
         if (chosen === "new") await rpc("admin_delete_variant", { p_id: variantId }).catch(() => {});
         throw e;
       });
-      if (image) await rpc("admin_set_product_image", { p_id: product, p_image_url: image, p_credit: null });
+      if (image) await setProductImage(product, image, null);
       return product;
     });
     await saveLinks(productId, links);
@@ -395,7 +395,7 @@ export async function fillMissingPhotos(): Promise<ActionState> {
     for (const m of missing.slice(0, 25)) {
       try {
         const image = await storeOwnPhoto(m.image_path, m.name);
-        await withImage(image, () => rpc("admin_set_product_image", { p_id: m.product_id, p_image_url: image, p_credit: null }));
+        await withImage(image, () => setProductImage(m.product_id, image, null));
         added++;
       } catch (e) {
         if (!(e instanceof RpcError)) console.error(e);

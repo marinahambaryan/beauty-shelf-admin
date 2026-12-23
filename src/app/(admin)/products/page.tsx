@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageTitle } from "@/components/fields";
+import { deleteUnusedPhotos, shrinkLargePhotos } from "@/actions/catalog-photos";
 import { fillMissingPhotos } from "@/actions/review";
-import { ActionButton } from "@/components/form";
+import { ActionButton, ConfirmButton } from "@/components/form";
 import { Pager } from "@/components/pager";
 import { ProductImage } from "@/components/product-image";
 import { Empty } from "@/components/shelf";
 import { CATEGORIES, categoryLabel, catalogImageUrl, pageNumber, textParam } from "@/lib/format";
 import { offsetFor } from "@/lib/page";
+import { bytesLabel, catalogPhotos, largeOf, totalBytes, unusedOf } from "@/lib/catalog-photos";
 import { rpc } from "@/lib/rpc";
 import type { MissingPhoto, Page, ProductRow } from "@/lib/types";
 
@@ -28,6 +30,10 @@ export default async function Products({ searchParams }: PageProps<"/products">)
   });
 
   const missing = await rpc<MissingPhoto[]>("admin_products_missing_photo").catch(() => [] as MissingPhoto[]);
+  // Catalogue photo housekeeping (D107): files nothing uses, and big ones the app downloads.
+  const photos = await catalogPhotos().catch(() => []);
+  const unused = unusedOf(photos);
+  const large = largeOf(photos);
 
   const hrefFor = (p: number) => {
     const s = new URLSearchParams();
@@ -50,6 +56,29 @@ export default async function Products({ searchParams }: PageProps<"/products">)
             {missing.length === 1 ? "was" : "were"} added with one. It’s cut out and becomes the catalogue photo.
           </p>
           <ActionButton action={fillMissingPhotos}>Add the photos they were added with</ActionButton>
+        </div>
+      )}
+      {unused.length > 0 && (
+        <div className="notice-row">
+          <p>
+            {unused.length === 1 ? "1 photo isn’t" : `${unused.length} photos aren’t`} used by any product or shade
+            ({bytesLabel(totalBytes(unused))}). Usually an older photo that was replaced.
+          </p>
+          <ConfirmButton
+            label="Delete unused photos"
+            title={`Delete ${unused.length === 1 ? "1 unused photo" : `${unused.length} unused photos`}?`}
+            body="No product or shade shows them, and none was added in the last day. They’re deleted from storage. This can’t be undone."
+            action={deleteUnusedPhotos}
+          />
+        </div>
+      )}
+      {large.length > 0 && (
+        <div className="notice-row">
+          <p>
+            {large.length === 1 ? "1 photo the app shows is" : `${large.length} photos the app shows are`} large
+            ({bytesLabel(totalBytes(large))}). Making them WebPs of at most 900 px keeps them looking the same.
+          </p>
+          <ActionButton action={shrinkLargePhotos}>Make them smaller</ActionButton>
         </div>
       )}
       <form className="filters" role="search">

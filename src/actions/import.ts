@@ -11,6 +11,7 @@ import { OBF_CREDIT } from "@/lib/photo-sources";
 import { checkFound, forgetChecks } from "@/lib/product-check";
 import { RpcError, rpc } from "@/lib/rpc";
 import { createClient } from "@/lib/supabase/server";
+import { setProductImage } from "@/lib/photo-target";
 import { attempt } from "./run";
 import type { ActionState } from "./state";
 
@@ -219,7 +220,7 @@ export async function addItems(_: ActionState, form: FormData): Promise<ActionSt
         if (cut) path = await storeCutOut(cut, name);
       }
       if (!path && photo) path = await copyPageImage(photo, name);
-      if (path) await rpc("admin_set_product_image", { p_id: id, p_image_url: path, p_credit: f.source === "obf" ? OBF_CREDIT : null });
+      if (path) await setProductImage(id, path, f.source === "obf" ? OBF_CREDIT : null);
     } catch {
       path = null;
     }

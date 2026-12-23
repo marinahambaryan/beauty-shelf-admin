@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { uploadImage } from "@/lib/images";
+import { clearProductImage as clearImage } from "@/lib/photo-target";
 import { rpc } from "@/lib/rpc";
 import { attempt, field } from "./run";
 import type { ActionState } from "./state";
@@ -43,7 +44,7 @@ export async function setProductStatus(id: string, status: "active" | "archived"
 }
 
 export async function clearProductImage(id: string): Promise<ActionState> {
-  const result = await attempt("Image removed", () => rpc("admin_clear_product_image", { p_id: id }));
+  const result = await attempt("Image removed", () => clearImage(id));
   revalidatePath(`/products/${id}`);
   return result;
 }
