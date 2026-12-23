@@ -9,6 +9,7 @@ import { Empty } from "@/components/shelf";
 import { catalogImageUrl, formatDate } from "@/lib/format";
 import { rpc } from "@/lib/rpc";
 import { createClient } from "@/lib/supabase/server";
+import { nameIssues } from "@/lib/names";
 import type { PrivateProduct } from "@/lib/types";
 
 export const metadata: Metadata = { title: "To publish" };
@@ -84,6 +85,7 @@ function Row({ r, siblings, kept }: { r: PrivateProduct; siblings: { id: string;
         <div className="flags">
           {changed.map((h) => <span key={h} className="flag">{h}</span>)}
           {r.short_name && <span className="flag">Short name: add the full one</span>}
+          {nameIssues(r.name).map((i) => <span key={i} className="flag">{i}</span>)}
           {!r.image_url && <span className="flag flag-quiet">{r.has_sent_photo ? "No photo · theirs is waiting" : "No photo"}</span>}
           {r.image_url && r.image_needs_review && <span className="flag flag-quiet">Photo needs a look</span>}
           {r.duplicate_id && (

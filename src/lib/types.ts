@@ -79,6 +79,8 @@ export type Product = {
   image_needs_review: boolean;
   source_url: string | null;
   catalog_status: CatalogStatus;
+  /** Names search also finds it by: its name in another script, an older name (D103). */
+  other_names?: string[];
   variants: Variant[];
   links: ProductLink[];
   /** The 3D model shown in the app (D99), if one is in use. */

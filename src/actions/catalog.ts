@@ -26,6 +26,14 @@ export async function saveProduct(id: string | null, _: ActionState, form: FormD
   return result;
 }
 
+/** Other names search also finds it by, one per line (D103). */
+export async function saveOtherNames(id: string, _: ActionState, form: FormData): Promise<ActionState> {
+  const names = field(form, "other_names").split("\n").map((n) => n.trim()).filter(Boolean);
+  const result = await attempt("Saved", () => rpc("admin_set_product_other_names", { p_id: id, p_names: names }));
+  revalidatePath(`/products/${id}`);
+  return result;
+}
+
 export async function setProductStatus(id: string, status: "active" | "archived"): Promise<ActionState> {
   const result = await attempt(status === "archived" ? "Archived" : "Restored", () =>
     rpc("admin_set_product_status", { p_id: id, p_status: status }),

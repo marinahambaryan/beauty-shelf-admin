@@ -9,6 +9,7 @@ import { catalogImageUrl, formatDate, pageNumber } from "@/lib/format";
 import { offsetFor, PAGE_SIZE } from "@/lib/page";
 import { rpc } from "@/lib/rpc";
 import { createClient } from "@/lib/supabase/server";
+import { nameIssues } from "@/lib/names";
 import type { RecentlyAdded } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Recently added" };
@@ -68,6 +69,7 @@ export default async function Recent({ searchParams }: PageProps<"/recent">) {
                   <div className="flags">
                     {archived && <span className="flag flag-quiet">Removed</span>}
                     {r.short_name && !archived && <span className="flag">Short name: add the full one</span>}
+                    {!archived && nameIssues(r.name).map((i) => <span key={i} className="flag">{i}</span>)}
                     {!r.image_url && <span className="flag flag-quiet">{r.has_their_photo ? "No photo · theirs offered" : "No photo"}</span>}
                     {r.duplicate_id && !archived && (
                       <span className="flag">

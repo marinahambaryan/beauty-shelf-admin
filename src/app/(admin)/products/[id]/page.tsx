@@ -4,9 +4,9 @@ import { notFound } from "next/navigation";
 import { keepPrivate, publishProduct } from "@/actions/publish";
 import { clearVariantPhoto } from "@/actions/photos";
 import { ProductImage } from "@/components/product-image";
-import { clearProductImage, deleteVariant, saveVariant, setProductStatus } from "@/actions/catalog";
+import { clearProductImage, deleteVariant, saveOtherNames, saveVariant, setProductStatus } from "@/actions/catalog";
 import { ActionButton, ActionForm, ConfirmButton, SubmitButton } from "@/components/form";
-import { ShadeAndSize, splitVariant, Text } from "@/components/fields";
+import { LongText, ShadeAndSize, splitVariant, Text } from "@/components/fields";
 import { ProductForm } from "@/components/product-form";
 import { PhotoPicker } from "@/components/photo-picker";
 import { OnGlass } from "@/components/shelf";
@@ -203,6 +203,23 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
           )}
           <div className="block">
             <ProductForm key={product.image_url} product={product} brands={brands} />
+          </div>
+
+          <div className="block">
+            <h2>Other names</h2>
+            <ActionForm key={(product.other_names ?? []).join("|")} action={saveOtherNames.bind(null, id)} className="stack">
+              <LongText
+                label="Search also finds it by"
+                name="other_names"
+                defaultValue={(product.other_names ?? []).join("\n")}
+                rows={2}
+                maxLength={2100}
+                hint="One per line, up to 10: its name in the brand’s own script, an older name. The app shows only the name above."
+              />
+              <div className="actions">
+                <SubmitButton variant="secondary">Save other names</SubmitButton>
+              </div>
+            </ActionForm>
           </div>
 
           <div className="block">
