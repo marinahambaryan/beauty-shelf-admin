@@ -10,11 +10,58 @@ import { offsetFor, PAGE_SIZE } from "@/lib/page";
 import { rpc } from "@/lib/rpc";
 import { createClient } from "@/lib/supabase/server";
 import { nameIssues } from "@/lib/names";
-import type { RecentlyAdded } from "@/lib/types";
+import type { RecentlyAdded, ReportedProduct, ReportReason } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Recently added" };
 
 const REASON_WORD = (n: number) => (n === 1 ? "Reported once" : `Reported ${n} times`);
+
+const REASONS: Record<ReportReason, string> = {
+  wrong_photo: "Wrong photo",
+  wrong_details: "Wrong details",
+  duplicate: "Listed twice",
+  other: "Something else",
+};
+
+/** Each reason once, in words, with a count when it repeats: "Listed twice · 2". */
+function reasonLabels(reasons: ReportReason[]) {
+  return [...new Set(reasons)].map((reason) => {
+    const n = reasons.filter((x) => x === reason).length;
+    return n > 1 ? `${REASONS[reason]} · ${n}` : REASONS[reason];
+  });
+}
+
+function ClearReports({ id, name }: { id: string; name: string }) {
+  return (
+    <ConfirmButton
+      label="Clear reports"
+      title={`Clear the reports on ${name}?`}
+      body="Do this once you've fixed it or checked it's fine."
+      action={resolveReports.bind(null, id)}
+    />
+  );
+}
+
+function ReportedRow({ r }: { r: ReportedProduct }) {
+  return (
+    <li className="review-row recent-row">
+      <span className="thumb"><ProductImage src={catalogImageUrl(r.image_url)} alt="" /></span>
+      <div>
+        <Link href={`/products/${r.product_id}`}>{r.name}</Link>
+        <p className="recent-meta">{r.brand_name} · {categoryLabel(r.category)}</p>
+        <small>Last reported {formatDate(r.last_reported_at)}</small>
+        <div className="flags">
+          {r.catalog_status === "archived" && <span className="flag flag-quiet">Removed</span>}
+          {reasonLabels(r.reasons).map((label) => <span key={label} className="flag">{label}</span>)}
+        </div>
+      </div>
+      <div className="recent-actions">
+        <Link className="button button-secondary" href={`/products/${r.product_id}`}>Fix</Link>
+        <ClearReports id={r.product_id} name={r.name} />
+      </div>
+    </li>
+  );
+}
 
 /** The other active products of each brand, for "Merge into…" on a short name. */
 async function brandProducts(brands: string[]) {
@@ -36,7 +83,17 @@ async function brandProducts(brands: string[]) {
 
 export default async function Recent({ searchParams }: PageProps<"/recent">) {
   const page = pageNumber((await searchParams).page);
-  const fetched = await rpc<RecentlyAdded[]>("admin_recently_added", { p_limit: PAGE_SIZE + 1, p_offset: offsetFor(page) });
+  const [fetched, reported] = await Promise.all([
+    rpc<RecentlyAdded[]>("admin_recently_added", { p_limit: PAGE_SIZE + 1, p_offset: offsetFor(page) }),
+    // Null when it fails: the rest of the page still works without it.
+    page === 1
+      ? rpc<ReportedProduct[]>("admin_reported_products").catch((e) => {
+          console.error(e);
+          return null;
+        })
+      : [],
+  ]);
+  const inReported = new Set(reported?.map((r) => r.product_id));
   const rows = fetched.slice(0, PAGE_SIZE);
   const hasNext = fetched.length > PAGE_SIZE;
   const siblings = await brandProducts(rows.filter((r) => r.short_name).map((r) => r.brand_name));
@@ -44,6 +101,19 @@ export default async function Recent({ searchParams }: PageProps<"/recent">) {
   return (
     <>
       <PageTitle>Recently added</PageTitle>
+
+      {reported === null && (
+        <p className="message message-error reported" role="status">The reports didn’t load. Refresh the page to try again.</p>
+      )}
+      {reported && reported.length > 0 && (
+        <section className="reported" aria-labelledby="reported-title">
+          <h2 id="reported-title">Reported</h2>
+          <ul className="reviews">
+            {reported.map((r) => <ReportedRow key={r.product_id} r={r} />)}
+          </ul>
+        </section>
+      )}
+
       <p className="lede">
         Products people put straight into the catalogue, newest first. Check them after, not before: fix the details
         (a short name like “toner” is flagged), add a photo, merge a duplicate or take it out.
@@ -53,6 +123,8 @@ export default async function Recent({ searchParams }: PageProps<"/recent">) {
         <ul className="reviews">
           {rows.map((r) => {
             const archived = r.catalog_status === "archived";
+            // Reports already shown in Reported above aren't repeated here.
+            const openReports = inReported.has(r.product_id) ? 0 : r.open_reports;
             return (
               <li key={r.submission_id} className="review-row recent-row">
                 <span className="thumb"><ProductImage src={catalogImageUrl(r.image_url)} alt="" /></span>
@@ -76,7 +148,7 @@ export default async function Recent({ searchParams }: PageProps<"/recent">) {
                         Looks like <Link href={`/products/${r.duplicate_id}`}>{r.duplicate_name}</Link>
                       </span>
                     )}
-                    {r.open_reports > 0 && <span className="flag">{REASON_WORD(r.open_reports)}</span>}
+                    {openReports > 0 && <span className="flag">{REASON_WORD(openReports)}</span>}
                   </div>
                 </div>
                 <div className="recent-actions">
@@ -109,14 +181,7 @@ export default async function Recent({ searchParams }: PageProps<"/recent">) {
                       </label>
                     </ConfirmButton>
                   )}
-                  {r.open_reports > 0 && (
-                    <ConfirmButton
-                      label="Clear reports"
-                      title={`Clear the reports on ${r.name}?`}
-                      body="Do this once you've fixed it or checked it's fine."
-                      action={resolveReports.bind(null, r.product_id)}
-                    />
-                  )}
+                  {openReports > 0 && <ClearReports id={r.product_id} name={r.name} />}
                   {!archived && (
                     <ConfirmButton
                       label="Remove"

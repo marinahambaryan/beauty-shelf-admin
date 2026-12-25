@@ -201,6 +201,21 @@ export type RecentlyAdded = {
   short_name: boolean;
 };
 
+export type ReportReason = "wrong_photo" | "wrong_details" | "duplicate" | "other";
+
+/** Any catalogue product with open reports, not only ones people added (admin_reported_products, D123). */
+export type ReportedProduct = {
+  product_id: string;
+  brand_name: string;
+  name: string;
+  category: string;
+  image_url: string | null;
+  catalog_status: CatalogStatus;
+  /** One entry per open report, so the same reason can repeat. */
+  reasons: ReportReason[];
+  last_reported_at: string;
+};
+
 /** A catalogue product without a photo that an add brought one for (admin_products_missing_photo). */
 export type MissingPhoto = { product_id: string; name: string; submission_id: string; image_path: string; photo_from_shop: boolean };
 
