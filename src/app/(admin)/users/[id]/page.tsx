@@ -5,16 +5,27 @@ import { deleteUser, setAdmin, setSuspended } from "@/actions/users";
 import { ActionButton, ConfirmButton } from "@/components/form";
 import { formatDate } from "@/lib/format";
 import { rpc } from "@/lib/rpc";
-import type { User } from "@/lib/types";
+import type { Review, User } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Account" };
 
 const STATUS = { pending: "Waiting", approved: "Approved", rejected: "Rejected" };
 
+/**
+ * The name they show in the app: null when they haven't set one. A database whose admin_get_user
+ * doesn't return it yet only knows the name on their latest rating; undefined when there's none.
+ */
+async function displayName(user: User): Promise<string | null | undefined> {
+  if (user.display_name !== undefined) return user.display_name;
+  const [latest] = await rpc<Review[]>("admin_list_reviews", { p_limit: 1, p_offset: 0, p_user_id: user.id });
+  return latest?.author_name ?? undefined;
+}
+
 export default async function Account({ params }: PageProps<"/users/[id]">) {
   const { id } = await params;
   const user = await rpc<User | null>("admin_get_user", { p_id: id });
   if (!user) notFound();
+  const name = await displayName(user);
 
   const status = [user.is_admin && "Admin", user.is_suspended && "Suspended"].filter(Boolean).join(", ") || "Active";
 
@@ -23,15 +34,15 @@ export default async function Account({ params }: PageProps<"/users/[id]">) {
       <p className="back"><Link href="/users">People</Link></p>
       <h1 className="title">{user.email}</h1>
       <dl className="facts">
+        {name !== undefined && (<><dt>Name</dt><dd>{name ?? "Not set"}</dd></>)}
         <dt>Status</dt><dd>{status}</dd>
         <dt>Joined</dt><dd>{formatDate(user.created_at)}</dd>
         <dt>Last signed in</dt><dd>{formatDate(user.last_sign_in_at)}</dd>
         <dt>Products in library</dt><dd>{user.library_count}</dd>
         <dt>Shelves</dt><dd>{user.shelf_count}</dd>
-        <dt>Collections</dt><dd>{user.collection_count}</dd>
       </dl>
       <p className="aside">Libraries are private, so you see totals only.</p>
-      <p className="aside"><Link href={`/reviews?user=${id}`}>Their ratings and reviews</Link></p>
+      <p className="link-line"><Link href={`/reviews?user=${id}`}>See their ratings and reviews</Link></p>
 
       {user.submissions.length > 0 && (
         <div className="block">

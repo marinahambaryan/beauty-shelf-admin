@@ -95,9 +95,23 @@ function Row({ r, siblings, kept }: { r: PrivateProduct; siblings: { id: string;
           )}
         </div>
       </div>
-      <div className="recent-actions">
+      {/* The buttons every row has come first, in the same places; the merges, which few have, go under them. */}
+      <div className="publish-actions">
         <ActionButton action={publishProduct.bind(null, r.product_id)} variant="primary">Publish</ActionButton>
         <Link className="button button-secondary" href={`/products/${r.product_id}`}>Fix</Link>
+        {!kept && (
+          <ConfirmButton
+            label="Keep private"
+            title={`Keep ${r.name} private?`}
+            body="The people who have it keep it and still see it. Nobody else finds it. It comes back here as a hint if more people add it, its name changes or it gets a photo."
+            action={keepPrivate.bind(null, r.product_id)}
+          >
+            <label className="field">
+              <span>Why (optional, only admins see it)</span>
+              <input name="note" maxLength={200} autoComplete="off" />
+            </label>
+          </ConfirmButton>
+        )}
         {r.duplicate_id && (
           <ConfirmButton
             label="Merge"
@@ -119,19 +133,6 @@ function Row({ r, siblings, kept }: { r: PrivateProduct; siblings: { id: string;
                 <option value="" disabled>Choose a product</option>
                 {others.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
-            </label>
-          </ConfirmButton>
-        )}
-        {!kept && (
-          <ConfirmButton
-            label="Keep private"
-            title={`Keep ${r.name} private?`}
-            body="The people who have it keep it and still see it. Nobody else finds it. It comes back here as a hint if more people add it, its name changes or it gets a photo."
-            action={keepPrivate.bind(null, r.product_id)}
-          >
-            <label className="field">
-              <span>Why (optional, only admins see it)</span>
-              <input name="note" maxLength={200} autoComplete="off" />
             </label>
           </ConfirmButton>
         )}

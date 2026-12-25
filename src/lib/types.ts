@@ -123,7 +123,8 @@ export type UserRow = {
 
 export type User = UserRow & {
   is_self: boolean;
-  collection_count: number;
+  /** Missing until the database's admin_get_user returns it. */
+  display_name?: string | null;
   shelf_count: number;
   submissions: {
     id: string;

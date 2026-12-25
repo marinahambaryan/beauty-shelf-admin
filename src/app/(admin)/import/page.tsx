@@ -32,20 +32,25 @@ export default async function AddFromWeb({ searchParams }: PageProps<"/import">)
   const [batches, open] = await Promise.all([listBatches(), batchId ? loadBatch(batchId) : Promise.resolve(null)]);
   if (batchId && !open) notFound();
 
-  return (
+  const top = (
     <>
-      <div className="import-head">
-        <div>
-          <PageTitle>Add from the web</PageTitle>
-          <p className="lede">Every search is saved. Open one to carry on where you stopped; Search again finds what&rsquo;s new.</p>
-        </div>
-        <ActionForm action={searchBrand} className="import-search">
-          <input name="brand" required maxLength={120} placeholder="Brand, e.g. Round Lab" aria-label="Brand" />
-          <input name="words" maxLength={120} placeholder="Only these (optional)" aria-label="Only these words" />
-          <input name="site" maxLength={200} placeholder="Its site or a shop’s page (optional)" aria-label="The brand's site, or a shop's page for the brand" />
-          <SubmitButton variant="secondary" pendingLabel="Finding products… (a shop’s page can take a few minutes)">Find products</SubmitButton>
-        </ActionForm>
-      </div>
+      <PageTitle>Add from the web</PageTitle>
+      <p className="lede">Every search is saved. Open one to carry on where you stopped; Search again finds what&rsquo;s new.</p>
+      <ActionForm action={searchBrand} className="import-search">
+        <label className="field">
+          <span>Brand</span>
+          <input name="brand" required maxLength={120} placeholder="e.g. Round Lab" />
+        </label>
+        <label className="field">
+          <span>Only products with these words (optional)</span>
+          <input name="words" maxLength={120} placeholder="e.g. toner" />
+        </label>
+        <label className="field">
+          <span>Brand’s site or a shop’s page (optional)</span>
+          <input name="site" maxLength={200} placeholder="e.g. roundlab.com" />
+        </label>
+        <SubmitButton variant="secondary" pendingLabel="Finding products… (a shop’s page can take a few minutes)">Find products</SubmitButton>
+      </ActionForm>
 
       {batches.length > 0 && (
         <nav className="batches" aria-label="Saved searches">
@@ -58,7 +63,11 @@ export default async function AddFromWeb({ searchParams }: PageProps<"/import">)
           ))}
         </nav>
       )}
+    </>
+  );
 
+  return (
+    <>
       {open ? (
         <>
           {/* Fresh from the server after Search again, Add or Skip; edits in between stay as they are. */}
@@ -66,6 +75,7 @@ export default async function AddFromWeb({ searchParams }: PageProps<"/import">)
             key={`${open.batch.id}-${open.batch.searched_at}-${open.items.filter((i) => i.status !== "open").length}-${open.items.filter((i) => !i.check).length}`}
             batch={open.batch}
             items={open.items}
+            top={top}
           />
           <div className="import-forget">
             <ConfirmButton
@@ -77,7 +87,10 @@ export default async function AddFromWeb({ searchParams }: PageProps<"/import">)
           </div>
         </>
       ) : (
-        batches.length === 0 && <p className="aside">Search for a brand to start. Its products are checked and saved here.</p>
+        <>
+          {top}
+          {batches.length === 0 && <p className="aside">Search for a brand to start. Its products are checked and saved here.</p>}
+        </>
       )}
     </>
   );

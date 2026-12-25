@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { addItems, checkItem, includeLeft, recheckBatch, saveEdits, searchAgain, setSkipped } from "@/actions/import";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { CATEGORY_UNKNOWN } from "@/lib/check-words";
@@ -30,8 +30,10 @@ const MAX_ADD = 60;
  * A saved brand search (D94), as in the canvas mock: products checked by the reviewer (D93)
  * standing on two shelves, Needs a look and Approved; a panel for the clicked one; ticks for
  * several at once; one Add at the bottom. Everything decided is saved as it happens.
+ * `top` is the page's title, search form and saved searches: they share the shelves' column, so
+ * the panel starts at the top of the window instead of below them.
  */
-export function ImportBoard({ batch, items }: { batch: Batch; items: LoadedItem[] }) {
+export function ImportBoard({ batch, items, top }: { batch: Batch; items: LoadedItem[]; top?: ReactNode }) {
   const [rows, setRows] = useState<Row[]>(items);
   const [sel, setSel] = useState<string | null>(null);
   const [ticks, setTicks] = useState<Set<string>>(new Set());
@@ -187,8 +189,9 @@ export function ImportBoard({ batch, items }: { batch: Batch; items: LoadedItem[
 
   const s = selected;
   return (
-    <div className="board">
+    <div className={top ? "board board-page" : "board"}>
       <section className="board-main">
+        {top}
         <div className="board-head">
           <div>
             <h2>

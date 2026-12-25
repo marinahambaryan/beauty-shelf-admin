@@ -86,6 +86,8 @@ h2 { font-size: 17px; line-height: 22px; font-weight: 600; margin-bottom: 12px; 
 .back a::before { content: "‹ "; }
 .aside { color: var(--ink-soft); font-size: 13px; max-width: 46ch; }
 .block { margin-top: 32px; }
+.link-line { margin-top: 12px; }
+.link-line a { font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
 
 /* Controls: Button, PillButton and Chips from the app's components/ui.tsx */
 .button {
@@ -442,7 +444,9 @@ input[type="checkbox"] { accent-color: var(--ink); margin: 0; width: 18px; heigh
 
 .aside .hand { font-family: var(--hand); font-size: 20px; color: var(--ink-hand); }
 
-@media (max-width: 900px) {
+/* Below this the form wraps under the preview, which must then scroll away with the page:
+   the menu and margins (272px), both columns (380 + 420), the gap between them (56) and a scrollbar. */
+@media (max-width: 1150px) {
   .decision-preview { position: static; }
 }
 .decision > .message { flex-basis: 100%; }
@@ -486,14 +490,17 @@ input[type="checkbox"] { accent-color: var(--ink); margin: 0; width: 18px; heigh
 .variant summary .variant-thumb img { width: 100%; height: 100%; object-fit: contain; }
 
 /* Add from the web: saved searches on two shelves (D92–D94) */
-.import-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
-.import-search { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.import-search input { min-height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; font: inherit; width: 170px; }
+.import-search { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px 12px; align-items: end; }
+.import-search .button { justify-self: start; min-height: 52px; }
+.import-search .message { grid-column: 1 / -1; }
 .batches { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin: 20px 0 8px; }
 .batch { display: grid; gap: 2px; padding: 12px 14px; border: 1.5px solid var(--border); border-radius: 14px; color: var(--ink); text-decoration: none; font-size: 13px; }
 .batch b { font-size: 15px; }
 .batch[aria-current="page"] { border-color: var(--ink); }
 .board { display: flex; gap: 36px; align-items: flex-start; margin-top: 24px; }
+/* With the page's title in the shelves' column, it stands where every page's title does. */
+.board-page { margin-top: 0; }
+.board-page .batches + .board-head { margin-top: 32px; }
 .board-main { flex: 1 1 auto; min-width: 0; }
 .board-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .board-head h2 { margin: 0; font-size: 22px; line-height: 28px; }
@@ -545,6 +552,12 @@ input[type="checkbox"] { accent-color: var(--ink); margin: 0; width: 18px; heigh
 /* To publish: tick several, and why a product found on the web waits (D93) */
 .flag-ok { background: var(--chip); color: var(--ink); }
 .publish-row { grid-template-columns: 20px 48px minmax(0, 1fr) auto; }
+/* Same width in every row and filled from the left, so each button stands under the one above it. */
+.publish-actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; width: 300px; }
+@media (max-width: 900px) {
+  .review-row.publish-row { grid-template-columns: 20px 48px minmax(0, 1fr); }
+  .review-row.publish-row > :last-child { grid-column: 3; width: auto; }
+}
 .publish-many-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; }
 .review-note { color: var(--danger); }
 .again-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
