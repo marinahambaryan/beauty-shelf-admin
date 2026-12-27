@@ -7,6 +7,7 @@ import { ProductImage } from "@/components/product-image";
 import { Empty } from "@/components/shelf";
 import { catalogImageUrl, categoryLabel, formatDate, pageNumber } from "@/lib/format";
 import { offsetFor, PAGE_SIZE } from "@/lib/page";
+import { withoutRepeats } from "@/lib/recent";
 import { rpc } from "@/lib/rpc";
 import { createClient } from "@/lib/supabase/server";
 import { nameIssues } from "@/lib/names";
@@ -94,7 +95,7 @@ export default async function Recent({ searchParams }: PageProps<"/recent">) {
       : [],
   ]);
   const inReported = new Set(reported?.map((r) => r.product_id));
-  const rows = fetched.slice(0, PAGE_SIZE);
+  const rows = await withoutRepeats(fetched.slice(0, PAGE_SIZE));
   const hasNext = fetched.length > PAGE_SIZE;
   const siblings = await brandProducts(rows.filter((r) => r.short_name).map((r) => r.brand_name));
 
@@ -117,6 +118,7 @@ export default async function Recent({ searchParams }: PageProps<"/recent">) {
       <p className="lede">
         Products people put straight into the catalogue, newest first. Check them after, not before: fix the details
         (a short name like “toner” is flagged), add a photo, merge a duplicate or take it out.
+        Another one of a product that’s already here isn’t listed.
       </p>
 
       {rows.length > 0 ? (
@@ -196,7 +198,7 @@ export default async function Recent({ searchParams }: PageProps<"/recent">) {
           })}
         </ul>
       ) : (
-        <Empty>{page > 1 ? "Nothing more." : "Products people add will show up here."}</Empty>
+        <Empty>{hasNext ? "Only repeats on this page. The next one has older products." : page > 1 ? "Nothing more." : "Products people add will show up here."}</Empty>
       )}
 
       {(page > 1 || hasNext) && (
